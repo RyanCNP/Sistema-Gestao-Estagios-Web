@@ -7,6 +7,9 @@
  * @property {import("./domain.interface.js").StatusSolicitacao} status
  * @property {string} criada_em
  * @property {string|null} enviada_em
+ * @property {string|null} protocolo
+ * @property {import("./domain.interface.js").SituacaoSeguro} seguro_status
+ * @property {string|null} seguro_responsavel
  *
  * @typedef {Object} CriarSolicitacaoPayload
  * @property {import("./domain.interface.js").ModalidadeEstagio} modalidade

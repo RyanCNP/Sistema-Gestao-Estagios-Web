@@ -52,8 +52,11 @@ scripts/
     api-admin.js
     api-cadastros.js
     api-documentos.js
+    api-auditoria.js
     api-notificacoes.js
+    api-plano-atividade.js
     api-solicitacao.js
+    api-seguro.js
     api-workflow.js
   interfaces/
     *.interface.js
@@ -66,6 +69,7 @@ screens/
   admin.js
   admin-catalogos.js
   admin-contas.js
+  admin-auditoria.js
   detalhe.js
   documentos.js
   login.js
@@ -114,8 +118,8 @@ O front apresenta as ações disponíveis para cada perfil:
 | Secretaria | Consulta processos, atua na conferência e acessa os cadastros permitidos. |
 | Professor | Analisa solicitações na etapa de parecer do Professor. |
 | Coordenação | Emite decisão acadêmica na etapa da Coordenação. |
-| Direção | Registra ciência simulada na etapa de formalização. |
-| Administrador técnico | Gerencia contas e cadastros administrativos, sem acesso ao dossiê acadêmico. |
+| Direção | Consulta somente dossiês autorizados e registra ciência simulada na formalização. |
+| Administrador técnico | Gerencia contas/cadastros e consulta a trilha de auditoria, sem acesso ao dossiê acadêmico ou edição de pareceres. |
 
 Esses controles melhoram a navegação, mas não são uma barreira de segurança:
 a API continua responsável por autenticação, autorização, propriedade dos
@@ -123,13 +127,24 @@ dados e validação das transições.
 
 ## Documentos
 
-O Aluno pode anexar PDFs de até 10 MiB no rascunho ou ao corrigir uma
-solicitação. A Secretaria registra a conferência manual durante a etapa
-documental; o front exibe os resultados e o histórico, além de permitir baixar
-arquivos conforme as permissões da API. Se uma nova versão for enviada após
-ajuste acadêmico, o fluxo a encaminha novamente à Secretaria antes da análise.
+O Aluno preenche os dados do PAE/atividade e anexa PDFs de até 10 MiB no
+rascunho ou ao corrigir uma solicitação. Durante a execução, pode anexar
+relatórios parcial/final e registrar horas. A Secretaria registra manualmente
+a conferência documental e a situação do seguro e responsável; o front exibe o
+protocolo interno, pareceres, avaliações, histórico e permite baixar arquivos
+conforme as permissões da API. Se uma nova versão for enviada após ajuste
+acadêmico, o fluxo a encaminha novamente à Secretaria quando necessário.
 A aplicação não valida conteúdo ou assinaturas automaticamente. Consulte o
-README da API para os endpoints, armazenamento privado e migration necessária.
+README da API para as regras de período e encerramento.
+
+## Avaliação final e auditoria
+
+O Professor avalia relatórios anexados e pode aprovar ou solicitar correção com
+justificativa. O Aluno encaminha o relatório final para avaliação; depois da
+aprovação, a Secretaria registra o encerramento. Para estágios regulares com
+plano de 240 horas ou mais, o relatório parcial precisa estar aprovado antes
+do final. A tela administrativa do perfil `ADMIN` apresenta os eventos da
+trilha de auditoria; senhas e hashes não são incluídos nos registros.
 
 ## Notificações
 
@@ -152,6 +167,7 @@ navegador nem a validação integrada com a API.
 
 ## Limitações do protótipo
 
-O front depende dos recursos disponíveis na API. As etapas de avaliação final
-e encerramento documental ainda não estão disponíveis. A ciência da Direção é
-demonstrativa e não substitui assinatura oficial ou trâmite pelo SEI.
+O sistema usa protocolo interno e decisões/documentos com conferência humana.
+A ciência da Direção é demonstrativa e não substitui assinatura oficial,
+trâmite pelo SEI ou integração institucional. Exportações e indicadores
+analíticos permanecem fora do escopo obrigatório deste MVP.

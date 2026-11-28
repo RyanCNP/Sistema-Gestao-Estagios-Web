@@ -56,6 +56,7 @@ export async function renderPainel(container, { sessao, navegarPara, mostrarAler
     PERFIS.SECRETARIA,
     PERFIS.PROFESSOR,
     PERFIS.COORDENACAO,
+    PERFIS.DIRECAO,
   ].includes(usuario.perfil);
 
   const filtrosAtuais = {
@@ -135,12 +136,7 @@ export async function renderPainel(container, { sessao, navegarPara, mostrarAler
 
       <div id="painel-lista" class="table-wrapper"></div>
     </section>`
-        : usuario.perfil === PERFIS.DIRECAO
-          ? `<section class="card">
-              <h2>Dossiês para formalização</h2>
-              <p>A API não disponibiliza uma rota para listar dossiês da Direção. Nenhum processo será carregado por uma rota não autorizada.</p>
-            </section>`
-          : `<section class="card">
+        : `<section class="card">
               <h2>Administração do sistema</h2>
               <p>Use a área de cadastros para gerenciar usuários e parâmetros. Este perfil não consulta solicitações acadêmicas.</p>
             </section>`
@@ -199,7 +195,7 @@ export async function renderPainel(container, { sessao, navegarPara, mostrarAler
             .map(
               (item) => `
             <tr>
-              <td><strong>${escapeHtml(item.id)}</strong></td>
+              <td><strong>${escapeHtml(item.protocolo || item.id)}</strong></td>
               ${
                 !isAluno
                   ? `<td>

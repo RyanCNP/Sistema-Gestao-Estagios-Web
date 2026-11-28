@@ -32,8 +32,9 @@ export async function registrarHorasERelatorio(id, usuario, dados) {
       const payload = {
         solicitacao_id: solicitacaoId,
         tipo: requireEnum(dados.tipoRelatorio, ["PARCIAL", "FINAL", "PERIODICO"], "Tipo de relatório"),
-        periodo: requireText(dados.periodo || "Período atual", "Período", { maxLength: 100 }),
-        arquivo_id: null,
+        periodo_inicio: requireText(dados.periodoInicio, "Início do período"),
+        periodo_fim: requireText(dados.periodoFim, "Fim do período"),
+        arquivo_id: requireInteger(dados.arquivoId, "PDF do relatório", { positive: true }),
       };
       await apiRequest("/relatorios", {
         method: "POST",
@@ -44,6 +45,30 @@ export async function registrarHorasERelatorio(id, usuario, dados) {
     return { ok: true };
   } catch (erro) {
     return { ok: false, mensagem: erro.message };
+  }
+}
+
+export async function avaliarRelatorio(id, usuario, dados) {
+  if (usuario.perfil !== "PROFESSOR") {
+    return { ok: false, mensagem: "Apenas o Professor pode avaliar relatórios." };
+  }
+  try {
+    const resultado = requireEnum(
+      dados.resultado,
+      ["APROVADO", "SOLICITAR_AJUSTE"],
+      "Resultado"
+    );
+    const justificativa = requireText(dados.justificativa, "Justificativa");
+    const relatorio = await apiRequest(
+      `/relatorios/${requireInteger(id, "Relatório", { positive: true })}/avaliacao`,
+      {
+        method: "POST",
+        body: JSON.stringify({ resultado, justificativa }),
+      }
+    );
+    return { ok: true, relatorio };
+  } catch (error) {
+    return { ok: false, mensagem: error.message };
   }
 }
 

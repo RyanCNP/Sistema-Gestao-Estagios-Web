@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { documentosAguardamConferencia } from "../screens/documentos.js";
 import { renderLogin } from "../screens/login.js";
+import { formatarData } from "../scripts/utils.js";
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -63,6 +64,12 @@ test("a nova versão de um tipo de documento exige nova conferência", () => {
     ]),
     false
   );
+});
+
+test("datas ISO são exibidas no padrão brasileiro sem aceitar datas inválidas", () => {
+  assert.equal(formatarData("2026-03-07"), "07/03/2026");
+  assert.equal(formatarData("2026-02-31"), "2026-02-31");
+  assert.equal(formatarData(null), "—");
 });
 
 test("login alterna a visibilidade da senha e encaminha erros de validação", async () => {

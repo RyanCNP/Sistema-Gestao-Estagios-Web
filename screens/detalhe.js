@@ -4,11 +4,18 @@ import {
 } from "../scripts/api/api-solicitacao.js";
 import {
   criarParecer,
+  avaliarRelatorio,
   executarAcaoWorkflow,
   registrarHorasERelatorio,
 } from "../scripts/api/api-workflow.js";
+import { registrarSituacaoSeguro } from "../scripts/api/api-seguro.js";
 import { PERFIS } from "../scripts/service/auth.service.js";
-import { escapeHtml, formatarDataHora, formatarStatus } from "../scripts/utils.js";
+import {
+  escapeHtml,
+  formatarData,
+  formatarDataHora,
+  formatarStatus,
+} from "../scripts/utils.js";
 import {
   conectarEventosDocumentos,
   documentosAguardamConferencia,
@@ -91,13 +98,46 @@ export async function renderDetalhe(
     }
     const podeEditar = usuario.perfil === PERFIS.ALUNO &&
       ["RASCUNHO", "AGUARDANDO_CORRECAO"].includes(sol.status);
-    const podeRegistrar = usuario.perfil === PERFIS.ALUNO && sol.status === "EM_EXECUCAO";
+    const statusRetorno = sol.status === "AGUARDANDO_CORRECAO"
+      ? obterStatusRetornoCorrecao(dados.historico, dados.documentos)
+      : null;
+    const podeRegistrarHoras =
+      usuario.perfil === PERFIS.ALUNO && sol.status === "EM_EXECUCAO";
+    const podeEnviarRelatorio =
+      usuario.perfil === PERFIS.ALUNO &&
+      (sol.status === "EM_EXECUCAO" ||
+        (sol.status === "AGUARDANDO_CORRECAO" &&
+          ["EM_EXECUCAO", "EM_AVALIACAO_FINAL"].includes(statusRetorno)));
     const podeEnviarDocumento =
       usuario.perfil === PERFIS.ALUNO &&
-      ["RASCUNHO", "AGUARDANDO_CORRECAO"].includes(sol.status);
+      ["RASCUNHO", "AGUARDANDO_CORRECAO", "EM_EXECUCAO"].includes(sol.status);
+    const tiposDocumentoPermitidos =
+      sol.status === "EM_EXECUCAO" ||
+      ["EM_EXECUCAO", "EM_AVALIACAO_FINAL"].includes(statusRetorno)
+        ? ["RELATORIO_PARCIAL", "RELATORIO_FINAL"]
+        : [
+            "TCE",
+            "PAE",
+            "COMPROVANTE_VINCULO",
+            "COMPROVANTE_SEGURO",
+            "OUTRO",
+          ];
     const podeAvaliarDocumento =
       usuario.perfil === PERFIS.SECRETARIA &&
       sol.status === "EM_CONFERENCIA";
+    const podeRegistrarSeguro =
+      usuario.perfil === PERFIS.SECRETARIA &&
+      sol.status === "EM_CONFERENCIA" &&
+      sol.modalidade === "ESTAGIO_REGULAR";
+    const podeAvaliarRelatorio =
+      usuario.perfil === PERFIS.PROFESSOR &&
+      ["EM_EXECUCAO", "EM_AVALIACAO_FINAL"].includes(sol.status);
+    const relatorioParaCorrecao =
+      sol.status === "AGUARDANDO_CORRECAO"
+        ? [...dados.relatorios]
+            .reverse()
+            .find((item) => item.estado_avaliacao === "SOLICITAR_AJUSTE")
+        : null;
     const podeParecer =
       (usuario.perfil === PERFIS.PROFESSOR &&
         sol.status === "EM_ANALISE_PROFESSOR") ||
@@ -159,6 +199,16 @@ export async function renderDetalhe(
         statusNovo: "EM_EXECUCAO",
         label: "Iniciar execução",
       });
+    } else if (
+      usuario.perfil === PERFIS.SECRETARIA &&
+      sol.status === "EM_AVALIACAO_FINAL" &&
+      [...dados.relatorios].reverse().find((item) => item.tipo === "FINAL")
+        ?.estado_avaliacao === "APROVADO"
+    ) {
+      acaoWorkflow.push({
+        statusNovo: "CONCLUIDO",
+        label: "Registrar encerramento",
+      });
     }
 
     container.innerHTML = `
@@ -176,7 +226,9 @@ export async function renderDetalhe(
               <tr><th>Aluno</th><td>${escapeHtml(sol.alunoNome)} (${escapeHtml(sol.matricula || "Matrícula não disponível")})</td></tr>
               <tr><th>Curso</th><td>${escapeHtml(sol.curso || "Não disponível")}</td></tr>
               <tr><th>Modalidade</th><td>${escapeHtml(sol.modalidade)}</td></tr>
+              <tr><th>Protocolo interno</th><td>${escapeHtml(sol.protocolo || "Aguardando encaminhamento pela Secretaria")}</td></tr>
               <tr><th>Concedente</th><td>${escapeHtml(sol.concedente)}</td></tr>
+              <tr><th>Seguro contra acidentes</th><td>${escapeHtml(sol.seguroStatus || "PENDENTE")}${sol.seguroResponsavel ? ` — Responsável: ${escapeHtml(sol.seguroResponsavel)}` : ""}</td></tr>
               <tr><th>Criada em</th><td>${escapeHtml(formatarDataHora(sol.criadaEm))}</td></tr>
             </tbody>
           </table>
@@ -189,6 +241,18 @@ export async function renderDetalhe(
           <button type="button" id="btn-editar-solicitacao" class="btn btn-primary">Editar Solicitação</button>
         </section>
       ` : ""}
+
+      <section class="card">
+        <h2>Plano de atividades / comprovação</h2>
+        ${dados.planoAtividade ? `
+          <dl>
+            <dt>Atividades</dt><dd>${escapeHtml(dados.planoAtividade.descricao)}</dd>
+            <dt>Técnicas e competências</dt><dd>${escapeHtml(dados.planoAtividade.tecnicas)}</dd>
+            <dt>Período</dt><dd>${escapeHtml(formatarData(dados.planoAtividade.periodo_inicio))} a ${escapeHtml(formatarData(dados.planoAtividade.periodo_fim))}</dd>
+            <dt>Horas previstas</dt><dd>${escapeHtml(dados.planoAtividade.horas_previstas)}</dd>
+          </dl>
+        ` : "<p>Plano de atividade ainda não cadastrado.</p>"}
+      </section>
 
       ${acaoWorkflow.length ? `
         <section class="card">
@@ -205,27 +269,64 @@ export async function renderDetalhe(
         </section>
       ` : ""}
 
-      ${podeRegistrar ? `
+      ${podeRegistrarSeguro ? `
+        <section class="card">
+          <h2>Conferência do seguro contra acidentes pessoais</h2>
+          <p>Somente a Secretaria pode registrar a situação do seguro e seu responsável.</p>
+          <form id="form-seguro">
+            <div class="form-group">
+              <label for="seguro-status">Situação</label>
+              <select id="seguro-status" required>
+                <option value="PENDENTE" ${sol.seguroStatus !== "CONFIRMADO" ? "selected" : ""}>Pendente de confirmação</option>
+                <option value="CONFIRMADO" ${sol.seguroStatus === "CONFIRMADO" ? "selected" : ""}>Confirmado</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="seguro-responsavel">Responsável pela contratação</label>
+              <input id="seguro-responsavel" type="text" maxlength="255" value="${escapeHtml(sol.seguroResponsavel || "")}" />
+            </div>
+            <button type="submit" class="btn btn-primary">Registrar seguro</button>
+          </form>
+        </section>
+      ` : ""}
+
+      ${(podeRegistrarHoras || podeEnviarRelatorio) ? `
         <section class="card">
           <h2>Registro de Horas e Relatórios</h2>
           <form id="form-acompanhamento">
-            <div class="form-group">
+            ${podeRegistrarHoras ? `<div class="form-group">
               <label for="reg-horas">Horas executadas</label>
               <input id="reg-horas" type="number" min="0" />
             </div>
             <div class="form-group">
               <label for="reg-desc">Descrição</label>
               <input id="reg-desc" type="text" />
-            </div>
+            </div>` : ""}
+            ${podeEnviarRelatorio ? `
             <div class="form-group">
               <label for="reg-tipo">Tipo de relatório</label>
               <select id="reg-tipo">
                 <option value="">Nenhum</option>
-                <option value="PARCIAL">PARCIAL</option>
-                <option value="FINAL">FINAL</option>
-                <option value="PERIODICO">PERIODICO</option>
+                <option value="PARCIAL" ${relatorioParaCorrecao?.tipo === "PARCIAL" ? "selected" : ""}>PARCIAL</option>
+                <option value="FINAL" ${relatorioParaCorrecao?.tipo === "FINAL" ? "selected" : ""}>FINAL</option>
+                <option value="PERIODICO" ${relatorioParaCorrecao?.tipo === "PERIODICO" ? "selected" : ""}>PERIODICO</option>
               </select>
             </div>
+            <div class="form-group">
+              <label for="reg-periodo-inicio">Início do período</label>
+              <input id="reg-periodo-inicio" type="date" value="${escapeHtml(relatorioParaCorrecao?.periodo_inicio || "")}" />
+            </div>
+            <div class="form-group">
+              <label for="reg-periodo-fim">Fim do período</label>
+              <input id="reg-periodo-fim" type="date" value="${escapeHtml(relatorioParaCorrecao?.periodo_fim || "")}" />
+            </div>
+            <div class="form-group">
+              <label for="reg-arquivo">PDF do relatório enviado</label>
+              <select id="reg-arquivo">
+                <option value="">Selecione um PDF já anexado</option>
+              </select>
+            </div>
+            ` : ""}
             <button type="submit" class="btn btn-primary">Salvar acompanhamento</button>
           </form>
         </section>
@@ -261,17 +362,47 @@ export async function renderDetalhe(
 
       ${renderSecaoDocumentos(dados.documentos, {
         podeEnviar: podeEnviarDocumento,
+        tiposPermitidos: tiposDocumentoPermitidos,
         podeAvaliar: podeAvaliarDocumento,
       })}
 
       <section class="card">
         <h2>Horas registradas</h2>
-        ${dados.registrosHoras.length ? `<ul>${dados.registrosHoras.map((item) => `<li>${escapeHtml(item.data)} — ${escapeHtml(item.horas)}h — ${escapeHtml(item.descricao)}</li>`).join("")}</ul>` : "<p>Nenhum registro disponível.</p>"}
+        ${dados.registrosHoras.length ? `<ul>${dados.registrosHoras.map((item) => `<li>${escapeHtml(formatarDataHora(item.data))} — ${escapeHtml(item.horas)}h — ${escapeHtml(item.descricao)}</li>`).join("")}</ul>` : "<p>Nenhum registro disponível.</p>"}
       </section>
 
       <section class="card">
         <h2>Relatórios</h2>
-        ${dados.relatorios.length ? `<ul>${dados.relatorios.map((item) => `<li>${escapeHtml(item.tipo)} — ${escapeHtml(item.periodo)} — ${escapeHtml(item.estado_avaliacao)}</li>`).join("")}</ul>` : "<p>Nenhum relatório disponível.</p>"}
+        ${dados.relatorios.length ? `<ul>${dados.relatorios.map((item) => `
+          <li>
+            <strong>${escapeHtml(item.tipo)}</strong> — ${escapeHtml(
+              item.periodo_inicio && item.periodo_fim
+                ? `${formatarData(item.periodo_inicio)} a ${formatarData(item.periodo_fim)}`
+                : item.periodo || "—"
+            )} — ${escapeHtml(item.estado_avaliacao)}
+            ${item.justificativa_avaliacao ? `<p>${escapeHtml(item.justificativa_avaliacao)}</p>` : ""}
+            ${podeAvaliarRelatorio &&
+              item.estado_avaliacao === "PENDENTE" &&
+              (item.tipo === "FINAL"
+                ? sol.status === "EM_AVALIACAO_FINAL"
+                : sol.status === "EM_EXECUCAO") ? `
+              <form class="form-avaliar-relatorio" data-report-id="${escapeHtml(item.id)}">
+                <div class="form-group">
+                  <label for="report-result-${escapeHtml(item.id)}">Avaliação do Professor</label>
+                  <select id="report-result-${escapeHtml(item.id)}" name="resultado">
+                    <option value="APROVADO">Aprovado</option>
+                    <option value="SOLICITAR_AJUSTE">Solicitar correção</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="report-reason-${escapeHtml(item.id)}">Justificativa</label>
+                  <textarea id="report-reason-${escapeHtml(item.id)}" name="justificativa" rows="2" required></textarea>
+                </div>
+                <button type="submit" class="btn btn-outline">Registrar avaliação</button>
+              </form>
+            ` : ""}
+          </li>
+        `).join("")}</ul>` : "<p>Nenhum relatório disponível.</p>"}
       </section>
 
       <section class="card">
@@ -315,18 +446,105 @@ export async function renderDetalhe(
       });
     });
 
+    const tipoRelatorioEl = container.querySelector("#reg-tipo");
+    const arquivoRelatorioEl = container.querySelector("#reg-arquivo");
+    const atualizarArquivosRelatorio = () => {
+      if (!tipoRelatorioEl || !arquivoRelatorioEl) return;
+      const tipoDocumento = tipoRelatorioEl.value === "FINAL"
+        ? "RELATORIO_FINAL"
+        : "RELATORIO_PARCIAL";
+      const documentosCompativeis = dados.documentos.filter(
+        (documento) => documento.tipo === tipoDocumento
+      );
+      arquivoRelatorioEl.innerHTML = `
+        <option value="">Selecione um PDF já anexado</option>
+        ${documentosCompativeis.map((documento) => `
+          <option value="${escapeHtml(documento.id)}">${escapeHtml(documento.nome_arquivo)}</option>
+        `).join("")}
+      `;
+    };
+    tipoRelatorioEl?.addEventListener("change", atualizarArquivosRelatorio);
+    atualizarArquivosRelatorio();
+
     container.querySelector("#form-acompanhamento")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       limparAlerta?.();
+      const tipoRelatorio = container.querySelector("#reg-tipo")?.value || "";
       const resposta = await registrarHorasERelatorio(sol.id, usuario, {
-        horas: container.querySelector("#reg-horas").value,
-        descricao: container.querySelector("#reg-desc").value,
-        tipoRelatorio: container.querySelector("#reg-tipo").value,
-        periodo: "Período atual",
+        horas: container.querySelector("#reg-horas")?.value || 0,
+        descricao: container.querySelector("#reg-desc")?.value || "",
+        tipoRelatorio,
+        periodoInicio: container.querySelector("#reg-periodo-inicio")?.value,
+        periodoFim: container.querySelector("#reg-periodo-fim")?.value,
+        arquivoId: container.querySelector("#reg-arquivo")?.value,
       });
       if (!resposta.ok) return mostrarAlerta?.(resposta.mensagem, "error");
+      if (tipoRelatorio === "FINAL" && sol.status === "EM_EXECUCAO") {
+        const transicaoFinal = await executarAcaoWorkflow(sol.id, usuario, {
+          statusNovo: "EM_AVALIACAO_FINAL",
+          motivo: "Relatório final enviado para avaliação do Professor.",
+        });
+        if (!transicaoFinal.ok) {
+          mostrarAlerta?.(
+            `Relatório registrado, mas não foi possível encaminhar para avaliação: ${transicaoFinal.mensagem}`,
+            "error"
+          );
+          await carregarERenderizar();
+          return;
+        }
+      }
       mostrarAlerta?.("Acompanhamento registrado.", "success");
       await carregarERenderizar();
+    });
+
+    container.querySelector("#form-seguro")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      limparAlerta?.();
+      try {
+        await registrarSituacaoSeguro(
+          sol.id,
+          container.querySelector("#seguro-status").value,
+          container.querySelector("#seguro-responsavel").value
+        );
+        mostrarAlerta?.("Situação do seguro registrada.", "success");
+        await carregarERenderizar();
+      } catch (error) {
+        mostrarAlerta?.(error.message, "error");
+      }
+    });
+
+    container.querySelectorAll(".form-avaliar-relatorio").forEach((form) => {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        limparAlerta?.();
+        const resultado = form.querySelector('[name="resultado"]').value;
+        const justificativa = form.querySelector('[name="justificativa"]').value;
+        const avaliacao = await avaliarRelatorio(
+          form.dataset.reportId,
+          usuario,
+          { resultado, justificativa }
+        );
+        if (!avaliacao.ok) {
+          mostrarAlerta?.(avaliacao.mensagem, "error");
+          return;
+        }
+        if (resultado === "SOLICITAR_AJUSTE") {
+          const transicao = await executarAcaoWorkflow(sol.id, usuario, {
+            statusNovo: "AGUARDANDO_CORRECAO",
+            motivo: justificativa,
+          });
+          if (!transicao.ok) {
+            mostrarAlerta?.(
+              `Avaliação registrada, mas o processo não foi devolvido: ${transicao.mensagem}`,
+              "error"
+            );
+            await carregarERenderizar();
+            return;
+          }
+        }
+        mostrarAlerta?.("Avaliação do relatório registrada.", "success");
+        await carregarERenderizar();
+      });
     });
 
     container.querySelector("#form-parecer")?.addEventListener("submit", async (event) => {

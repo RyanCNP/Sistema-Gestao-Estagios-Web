@@ -8,8 +8,9 @@
  * @typedef {Object} RelatorioPayload
  * @property {number} solicitacao_id
  * @property {import("./domain.interface.js").TipoRelatorio} tipo
- * @property {string} periodo
- * @property {number|null} arquivo_id
+ * @property {string} periodo_inicio
+ * @property {string} periodo_fim
+ * @property {number} arquivo_id
  *
  * @typedef {Object} ParecerPayload
  * @property {number} solicitacao_id
@@ -20,4 +21,8 @@
  * @typedef {Object} TransicaoSolicitacaoPayload
  * @property {import("./domain.interface.js").StatusSolicitacao} status_novo
  * @property {string} motivo
+ */
+
+/**
+ * @typedef {"APROVADO"|"SOLICITAR_AJUSTE"} ResultadoAvaliacaoRelatorio
  */

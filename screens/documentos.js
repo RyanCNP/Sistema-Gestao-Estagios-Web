@@ -11,6 +11,9 @@ const TIPOS_DOCUMENTO = Object.freeze({
   PAE: "Plano de Atividades de Estágio (PAE)",
   COMPROVANTE_VINCULO: "Comprovante de vínculo ou experiência",
   RELATORIO_ORIENTADOR: "Relatório do orientador",
+  COMPROVANTE_SEGURO: "Comprovante de seguro contra acidentes pessoais",
+  RELATORIO_PARCIAL: "Relatório parcial",
+  RELATORIO_FINAL: "Relatório final",
   OUTRO: "Outro documento",
 });
 
@@ -108,6 +111,7 @@ function renderDocumento(documento, { podeAvaliar }) {
 }
 
 export function renderSecaoDocumentos(documentos, options) {
+  const tiposPermitidos = options.tiposPermitidos || Object.keys(TIPOS_DOCUMENTO);
   return `
     <section class="card" aria-labelledby="documentos-title">
       <h2 id="documentos-title">Documentos anexados</h2>
@@ -117,7 +121,7 @@ export function renderSecaoDocumentos(documentos, options) {
           <div class="form-group">
             <label for="documento-tipo">Tipo de documento</label>
             <select id="documento-tipo" name="tipo" required>
-              ${Object.entries(TIPOS_DOCUMENTO).map(([tipo, label]) => `
+              ${tiposPermitidos.map((tipo) => [tipo, TIPOS_DOCUMENTO[tipo]]).map(([tipo, label]) => `
                 <option value="${escapeHtml(tipo)}">${escapeHtml(label)}</option>
               `).join("")}
             </select>

@@ -43,6 +43,9 @@ async function enriquecerSolicitacao(solicitacao) {
     concedente,
     criadaEm: solicitacao.criada_em,
     enviadaEm: solicitacao.enviada_em,
+    protocolo: solicitacao.protocolo,
+    seguroStatus: solicitacao.seguro_status,
+    seguroResponsavel: solicitacao.seguro_responsavel,
   };
 }
 
@@ -75,6 +78,8 @@ export async function listarSolicitacoes(usuario, filtros = {}) {
   if (usuario.perfil === PERFIS.ALUNO) {
     const alunoId = obterAlunoId(usuario);
     solicitacoes = await apiRequest(`/solicitacoes/aluno/${alunoId}`);
+  } else if (usuario.perfil === PERFIS.DIRECAO) {
+    solicitacoes = await apiRequest("/solicitacoes/direcao");
   } else {
     solicitacoes = await apiRequest("/solicitacoes");
   }
@@ -91,7 +96,7 @@ export async function listarSolicitacoes(usuario, filtros = {}) {
   if (filtros.busca) {
     const termo = filtros.busca.toLowerCase();
     resultado = resultado.filter((item) =>
-      [item.id, item.alunoNome, item.concedente]
+      [item.protocolo, item.id, item.alunoNome, item.concedente]
         .some((valor) => String(valor || "").toLowerCase().includes(termo))
     );
   }
@@ -158,9 +163,11 @@ export async function listarDadosVinculadosSolicitacao(id) {
     "Nenhum registro de hora encontrado para esta solicitação",
     "Nenhum relatório encontrado para esta solicitação",
     "Nenhum histórico encontrado para esta solicitação",
+    "Plano de atividade não encontrado para esta solicitação",
   ]);
   const recursos = [
     ["documentos", `/documentos/solicitacao/${id}`],
+    ["planoAtividade", `/planos-atividade/solicitacao/${id}`],
     ["pareceres", `/pareceres/solicitacao/${id}`],
     ["registrosHoras", `/registros-hora/solicitacao/${id}`],
     ["relatorios", `/relatorios/solicitacao/${id}`],
@@ -178,7 +185,7 @@ export async function listarDadosVinculadosSolicitacao(id) {
           erro.status === 404 &&
           respostasVazias.has(erro.message)
         ) {
-          return [nome, []];
+          return [nome, nome === "planoAtividade" ? null : []];
         }
         throw erro;
       }
