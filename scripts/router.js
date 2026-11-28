@@ -7,6 +7,10 @@ import {
 } from "../scripts/auth.js";
 
 import { limparAlerta, mostrarAlerta } from "./utils.js";
+import {
+  iniciarNotificacoes,
+  pararNotificacoes,
+} from "./service/notificacao.service.js";
 
 import { renderLogin } from "../screens/login.js";
 import { renderPainel } from "../screens/painel.js";
@@ -93,6 +97,7 @@ export async function navegarPara(nomeRota, params = {}) {
   limparAlerta();
 
   if (!isAutenticado()) {
+    pararNotificacoes();
     atualizarCabecalho("login");
     window.location.hash = "#/login";
     await ROTAS.login.render(appEl, {
@@ -111,11 +116,20 @@ export async function navegarPara(nomeRota, params = {}) {
   }
 
   atualizarCabecalho(alvo);
+  const sessao = getSessao();
+  void iniciarNotificacoes({
+    token: sessao.token,
+    navegarPara,
+    mostrarAlerta,
+  }).catch((error) => {
+    console.error("Falha ao carregar notificações", error);
+    mostrarAlerta(`Não foi possível carregar as notificações: ${error.message}`, "warning");
+  });
   window.location.hash = `#/${alvo}`;
 
   await configRota.render(appEl, {
     params,
-    sessao: getSessao(),
+    sessao,
     navegarPara,
     mostrarAlerta,
     limparAlerta,
@@ -141,6 +155,7 @@ function inicializarEventosGlobais() {
   const btnLogout = document.getElementById("btn-logout");
   if (btnLogout) {
     btnLogout.addEventListener("click", () => {
+      pararNotificacoes();
       logout();
       navegarPara("login");
       mostrarAlerta("Sessão encerrada.", "success");

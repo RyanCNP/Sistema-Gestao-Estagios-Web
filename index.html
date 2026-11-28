@@ -32,9 +32,16 @@
       </nav>
 
       <div class="user-session">
-        <span id="session-notif" class="nav-icon" aria-label="Avisos do fluxo" title="Avisos do fluxo">
-          🔔
-        </span>
+        <details id="session-notifications" class="notification-menu">
+          <summary class="notification-toggle" aria-label="Notificações" title="Notificações">
+            <span aria-hidden="true">🔔</span>
+            <span id="notification-count" class="notification-count" hidden></span>
+          </summary>
+          <section class="notification-panel" aria-label="Lista de notificações">
+            <h2>Notificações</h2>
+            <ul id="notification-list" class="notification-list"></ul>
+          </section>
+        </details>
         <span id="session-user-greeting">Olá, Usuário</span>
         <span id="session-user-avatar" class="user-avatar" aria-hidden="true">U</span>
         <button type="button" id="btn-logout" class="btn btn-outline">
