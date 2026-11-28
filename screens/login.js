@@ -8,7 +8,7 @@ export async function renderLogin(container, { onLoginSuccess, mostrarAlerta, li
           <h1 id="login-title">Acesso ao Sistema de Estágios</h1>
           <p>Autenticação obrigatória para acessar o ambiente demonstrativo.</p>
         </div>
-        <span class="badge-demo">Ambiente Demonstrativo</span>
+        <span class="badge-demo">API Integrada</span>
       </div>
 
       <form id="form-login" novalidate>
@@ -47,11 +47,11 @@ export async function renderLogin(container, { onLoginSuccess, mostrarAlerta, li
   const emailInput = container.querySelector("#login-email");
   const senhaInput = container.querySelector("#login-senha");
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     limparAlerta?.();
 
-    const resultado = loginComCredenciais(emailInput.value, senhaInput.value);
+    const resultado = await loginComCredenciais(emailInput.value, senhaInput.value);
     if (!resultado.ok) {
       mostrarAlerta?.(resultado.mensagem, "error");
       return;
