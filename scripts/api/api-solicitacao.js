@@ -1,4 +1,4 @@
-import { apiRequest } from "./api-client.js";
+import { apiRequest, ApiRequestError } from "./api-client.js";
 import { PERFIS } from "../auth.js";
 import {
   requireEnum,
@@ -17,40 +17,28 @@ function obterAlunoId(usuario) {
 }
 
 async function enriquecerSolicitacao(solicitacao) {
-  let alunoNome = `Aluno ${solicitacao.aluno_id}`;
-  let matricula = "";
-  let curso = "";
-  let concedente = `Concedente ${solicitacao.concedente_id || "não informado"}`;
+  const alunoId = requireInteger(solicitacao.aluno_id, "Aluno", { positive: true });
+  const aluno = await apiRequest(`/alunos/${alunoId}`);
+  const cursos = await apiRequest("/cursos");
+  const curso = cursos.find((item) => item.id === aluno.curso_id)?.nome || "";
 
-  try {
-    if (solicitacao.aluno_id) {
-      const aluno = await apiRequest(`/alunos/${solicitacao.aluno_id}`);
-      matricula = aluno.matricula;
-      if (aluno.usuario_id) {
-        try {
-          const usuario = await apiRequest(`/usuarios/${aluno.usuario_id}`);
-          alunoNome = usuario.nome;
-        } catch {}
-      }
-
-      const cursos = await apiRequest("/cursos");
-      curso = cursos.find((item) => item.id === aluno.curso_id)?.nome || "";
-    }
-  } catch {}
-
-  try {
-    if (solicitacao.concedente_id) {
-      const empresa = await apiRequest(`/concedentes/${solicitacao.concedente_id}`);
-      concedente = empresa.razao_social;
-    }
-  } catch {}
+  let concedente = "Concedente não informado";
+  if (solicitacao.concedente_id !== null) {
+    const concedenteId = requireInteger(
+      solicitacao.concedente_id,
+      "Concedente",
+      { positive: true }
+    );
+    const empresa = await apiRequest(`/concedentes/${concedenteId}`);
+    concedente = empresa.razao_social;
+  }
 
   return {
     ...solicitacao,
     id: String(solicitacao.id),
-    alunoId: solicitacao.aluno_id,
-    alunoNome,
-    matricula,
+    alunoId,
+    alunoNome: `Aluno ${alunoId}`,
+    matricula: aluno.matricula,
     curso,
     concedente,
     criadaEm: solicitacao.criada_em,
@@ -120,7 +108,7 @@ export async function obterSolicitacaoPorId(id, usuario) {
   }
 }
 
-export async function salvarSolicitacao(payload, usuario, { enviar = false } = {}) {
+export async function salvarSolicitacao(payload) {
   try {
     let solicitacao;
 
@@ -139,7 +127,6 @@ export async function salvarSolicitacao(payload, usuario, { enviar = false } = {
         body: JSON.stringify(body),
       });
     } else {
-      const alunoId = requireInteger(obterAlunoId(usuario), "Aluno", { positive: true });
       /** @type {import("../interfaces/solicitacao.interface.js").CriarSolicitacaoPayload} */
       const body = {
         modalidade: requireEnum(
@@ -158,7 +145,6 @@ export async function salvarSolicitacao(payload, usuario, { enviar = false } = {
     return {
       ok: true,
       solicitacao: await enriquecerSolicitacao(solicitacao),
-      enviada: enviar,
     };
   } catch (erro) {
     return { ok: false, mensagem: erro.message };
@@ -166,21 +152,37 @@ export async function salvarSolicitacao(payload, usuario, { enviar = false } = {
 }
 
 export async function listarDadosVinculadosSolicitacao(id) {
+  const respostasVazias = new Set([
+    "Nenhum documento encontrado para esta solicitação",
+    "Nenhum parecer encontrado para esta solicitação",
+    "Nenhum registro de hora encontrado para esta solicitação",
+    "Nenhum relatório encontrado para esta solicitação",
+    "Nenhum histórico encontrado para esta solicitação",
+  ]);
   const recursos = [
     ["documentos", `/documentos/solicitacao/${id}`],
     ["pareceres", `/pareceres/solicitacao/${id}`],
     ["registrosHoras", `/registros-hora/solicitacao/${id}`],
     ["relatorios", `/relatorios/solicitacao/${id}`],
     ["historico", `/historico-status/solicitacao/${id}`],
+    ["assinaturas", `/assinaturas-solicitacao/solicitacao/${id}`],
   ];
 
-  const resultado = {};
-  await Promise.all(recursos.map(async ([nome, path]) => {
-    try {
-      resultado[nome] = await apiRequest(path);
-    } catch {
-      resultado[nome] = [];
-    }
-  }));
-  return resultado;
+  const dados = await Promise.all(
+    recursos.map(async ([nome, path]) => {
+      try {
+        return [nome, await apiRequest(path)];
+      } catch (erro) {
+        if (
+          erro instanceof ApiRequestError &&
+          erro.status === 404 &&
+          respostasVazias.has(erro.message)
+        ) {
+          return [nome, []];
+        }
+        throw erro;
+      }
+    })
+  );
+  return Object.fromEntries(dados);
 }

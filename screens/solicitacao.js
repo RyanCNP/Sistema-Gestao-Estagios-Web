@@ -33,14 +33,14 @@ export async function renderSolicitacao(
       <div class="card-header">
         <div>
           <h1 id="solicitacao-title">${existente ? `Editar Solicitação ${escapeHtml(existente.id)}` : "Nova Solicitação de Estágio"}</h1>
-          <p>Informe a modalidade e a instituição concedente.</p>
+          <p>Salve a solicitação como rascunho e use a página do dossiê para enviá-la. O envio de arquivos ainda não está disponível na API.</p>
         </div>
         <button type="button" id="btn-voltar-painel" class="btn btn-outline">Voltar ao Painel</button>
       </div>
 
       ${
         usuario.situacaoMatricula === "IRREGULAR"
-          ? `<div class="alert alert-error">A matrícula está irregular. Regularize a situação junto à Secretaria.</div>`
+          ? `<div class="alert alert-error">Para enviar um estágio regular, regularize a matrícula junto à Secretaria.</div>`
           : ""
       }
 
@@ -66,7 +66,7 @@ export async function renderSolicitacao(
           </select>
         </div>
 
-        <button type="submit" class="btn btn-primary">${existente ? "Salvar alterações" : "Criar solicitação"}</button>
+        <button type="submit" class="btn btn-primary">${existente ? "Salvar alterações" : "Salvar rascunho"}</button>
       </form>
     </section>
   `;
@@ -88,9 +88,7 @@ export async function renderSolicitacao(
         id: existente?.id || null,
         modalidade: container.querySelector("#sol-modalidade").value,
         concedenteId,
-      },
-      usuario,
-      { enviar: true }
+      }
     );
 
     if (!resposta.ok) {
@@ -98,7 +96,10 @@ export async function renderSolicitacao(
       return;
     }
 
-    mostrarAlerta?.("Solicitação salva com sucesso.", "success");
+    mostrarAlerta?.(
+      existente ? "Alterações salvas. O status não foi avançado." : "Rascunho criado.",
+      "success"
+    );
     navegarPara("detalhe", { solicitacaoId: resposta.solicitacao.id });
   });
 }

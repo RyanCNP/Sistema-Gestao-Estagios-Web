@@ -1,11 +1,45 @@
 import {
   criarParecer,
+  executarAcaoWorkflow,
   listarDadosVinculadosSolicitacao,
   obterSolicitacaoPorId,
   registrarHorasERelatorio,
 } from "../scripts/api.js";
 import { PERFIS } from "../scripts/auth.js";
 import { escapeHtml, formatarDataHora, formatarStatus } from "../scripts/utils.js";
+
+function obterStatusRetornoCorrecao(historico) {
+  const correcao = [...historico]
+    .sort((a, b) => b.id - a.id)
+    .find((item) => item.status_novo === "AGUARDANDO_CORRECAO");
+  if (!correcao?.status_anterior) return null;
+  return correcao.status_anterior === "EM_ANALISE_ACADEMICA"
+    ? "EM_ANALISE_PROFESSOR"
+    : correcao.status_anterior;
+}
+
+function obterDestinoParecer(usuario, solicitacao, resultado) {
+  if (resultado === "SOLICITAR_AJUSTE") return "AGUARDANDO_CORRECAO";
+  if (resultado === "INDEFERIDO") return "INDEFERIDO";
+  if (usuario.perfil === PERFIS.PROFESSOR) {
+    return ["APROVADO", "DEFERIDO"].includes(resultado)
+      ? "EM_ANALISE_COORDENACAO"
+      : null;
+  }
+  if (usuario.perfil === PERFIS.COORDENACAO) {
+    if (["APROVADO", "DEFERIDO"].includes(resultado)) {
+      return solicitacao.modalidade === "ESTAGIO_REGULAR"
+        ? "AGUARDANDO_ASSINATURA"
+        : "CONCLUIDO";
+    }
+    if (resultado === "DEFERIDO_PARCIALMENTE") {
+      return solicitacao.modalidade === "ESTAGIO_REGULAR"
+        ? "AGUARDANDO_ASSINATURA"
+        : "PARCIAL";
+    }
+  }
+  return null;
+}
 
 export async function renderDetalhe(
   container,
@@ -26,11 +60,83 @@ export async function renderDetalhe(
     }
 
     const sol = resposta.solicitacao;
-    const dados = await listarDadosVinculadosSolicitacao(solicitacaoId);
+    let dados;
+    try {
+      dados = await listarDadosVinculadosSolicitacao(solicitacaoId);
+    } catch (erro) {
+      container.innerHTML = `
+        <section class="card">
+          <h1>Dossiê ${escapeHtml(sol.id)}</h1>
+          <p>Não foi possível carregar todos os dados associados ao processo.</p>
+          <button type="button" id="btn-voltar-painel" class="btn btn-outline">Voltar ao Painel</button>
+        </section>
+      `;
+      container.querySelector("#btn-voltar-painel").addEventListener("click", () => navegarPara("painel"));
+      mostrarAlerta?.(erro.message, "error");
+      return;
+    }
     const podeEditar = usuario.perfil === PERFIS.ALUNO &&
       ["RASCUNHO", "AGUARDANDO_CORRECAO"].includes(sol.status);
     const podeRegistrar = usuario.perfil === PERFIS.ALUNO && sol.status === "EM_EXECUCAO";
-    const podeParecer = [PERFIS.PROFESSOR, PERFIS.COORDENACAO].includes(usuario.perfil);
+    const podeParecer =
+      (usuario.perfil === PERFIS.PROFESSOR &&
+        sol.status === "EM_ANALISE_PROFESSOR") ||
+      (usuario.perfil === PERFIS.COORDENACAO &&
+        sol.status === "EM_ANALISE_COORDENACAO");
+    const acaoWorkflow = [];
+
+    if (usuario.perfil === PERFIS.ALUNO && sol.status === "RASCUNHO") {
+      acaoWorkflow.push({ statusNovo: "ENVIADO", label: "Enviar solicitação" });
+    } else if (
+      usuario.perfil === PERFIS.ALUNO &&
+      sol.status === "AGUARDANDO_CORRECAO"
+    ) {
+      const statusRetorno = obterStatusRetornoCorrecao(dados.historico);
+      if (statusRetorno) {
+        acaoWorkflow.push({
+          statusNovo: statusRetorno,
+          label: "Reenviar após correção",
+        });
+      }
+    } else if (
+      usuario.perfil === PERFIS.SECRETARIA &&
+      sol.status === "ENVIADO"
+    ) {
+      acaoWorkflow.push({
+        statusNovo: "EM_CONFERENCIA",
+        label: "Iniciar conferência documental",
+      });
+    } else if (
+      usuario.perfil === PERFIS.SECRETARIA &&
+      sol.status === "EM_CONFERENCIA"
+    ) {
+      acaoWorkflow.push(
+        {
+          statusNovo: "EM_ANALISE_PROFESSOR",
+          label: "Encaminhar para análise acadêmica",
+        },
+        {
+          statusNovo: "AGUARDANDO_CORRECAO",
+          label: "Devolver para correção",
+        }
+      );
+    } else if (
+      usuario.perfil === PERFIS.DIRECAO &&
+      sol.status === "AGUARDANDO_ASSINATURA"
+    ) {
+      acaoWorkflow.push({
+        statusNovo: "FORMALIZADO",
+        label: "Registrar ciência simulada",
+      });
+    } else if (
+      usuario.perfil === PERFIS.SECRETARIA &&
+      sol.status === "FORMALIZADO"
+    ) {
+      acaoWorkflow.push({
+        statusNovo: "EM_EXECUCAO",
+        label: "Iniciar execução",
+      });
+    }
 
     container.innerHTML = `
       <section class="card">
@@ -58,6 +164,21 @@ export async function renderDetalhe(
         <section class="card">
           <h2>Correção da Solicitação</h2>
           <button type="button" id="btn-editar-solicitacao" class="btn btn-primary">Editar Solicitação</button>
+        </section>
+      ` : ""}
+
+      ${acaoWorkflow.length ? `
+        <section class="card">
+          <h2>Etapa do workflow</h2>
+          <div class="form-group">
+            <label for="workflow-motivo">Motivo / observação</label>
+            <textarea id="workflow-motivo" rows="3" required></textarea>
+          </div>
+          ${acaoWorkflow.map((acao) => `
+            <button type="button" class="btn btn-primary btn-transicao" data-status-novo="${escapeHtml(acao.statusNovo)}">
+              ${escapeHtml(acao.label)}
+            </button>
+          `).join("")}
         </section>
       ` : ""}
 
@@ -93,8 +214,19 @@ export async function renderDetalhe(
           <form id="form-parecer">
             <div class="form-group">
               <label for="parecer-resultado">Resultado</label>
-              <input id="parecer-resultado" type="text" required />
+              <select id="parecer-resultado" required>
+                <option value="APROVADO">Aprovado</option>
+                ${usuario.perfil === PERFIS.COORDENACAO ? '<option value="DEFERIDO_PARCIALMENTE">Deferido parcialmente</option>' : ""}
+                <option value="SOLICITAR_AJUSTE">Solicitar ajuste</option>
+                <option value="INDEFERIDO">Indeferido</option>
+              </select>
             </div>
+            ${usuario.perfil === PERFIS.COORDENACAO ? `
+              <div id="horas-reconhecidas-group" class="form-group" hidden>
+                <label for="parecer-horas">Horas reconhecidas</label>
+                <input id="parecer-horas" type="number" min="1" />
+              </div>
+            ` : ""}
             <div class="form-group">
               <label for="parecer-justificativa">Justificativa</label>
               <textarea id="parecer-justificativa" rows="3" required></textarea>
@@ -106,7 +238,7 @@ export async function renderDetalhe(
 
       <section class="card">
         <h2>Documentos</h2>
-        ${dados.documentos.length ? `<ul>${dados.documentos.map((item) => `<li>${escapeHtml(item.nome || item.tipo || item.id)}</li>`).join("")}</ul>` : "<p>Nenhum documento disponível.</p>"}
+        ${dados.documentos.length ? `<ul>${dados.documentos.map((item) => `<li>${escapeHtml(item.nome_arquivo || item.tipo || item.id)}</li>`).join("")}</ul>` : "<p>Nenhum documento disponível.</p>"}
       </section>
 
       <section class="card">
@@ -121,12 +253,17 @@ export async function renderDetalhe(
 
       <section class="card">
         <h2>Pareceres</h2>
-        ${dados.pareceres.length ? `<ul>${dados.pareceres.map((item) => `<li><strong>${escapeHtml(item.resultado)}</strong>: ${escapeHtml(item.justificativa)}</li>`).join("")}</ul>` : "<p>Nenhum parecer disponível.</p>"}
+        ${dados.pareceres.length ? `<ul>${dados.pareceres.map((item) => `<li><strong>${escapeHtml(item.resultado)}</strong>${item.horas_reconhecidas ? ` — ${escapeHtml(item.horas_reconhecidas)} horas reconhecidas` : ""}: ${escapeHtml(item.justificativa)}</li>`).join("")}</ul>` : "<p>Nenhum parecer disponível.</p>"}
+      </section>
+
+      <section class="card">
+        <h2>Ciência simulada</h2>
+        ${dados.assinaturas.length ? `<ul>${dados.assinaturas.map((item) => `<li>Direção — ${escapeHtml(formatarDataHora(item.registrada_em))}: ${escapeHtml(item.observacao)}</li>`).join("")}</ul>` : "<p>Nenhum registro de ciência simulado.</p>"}
       </section>
 
       <section class="card">
         <h2>Histórico</h2>
-        ${dados.historico.length ? `<ul>${dados.historico.map((item) => `<li>${escapeHtml(formatarDataHora(item.data))} — ${escapeHtml(item.status_anterior || "-")} → ${escapeHtml(item.status_novo || "-")}</li>`).join("")}</ul>` : "<p>Nenhum histórico disponível.</p>"}
+        ${dados.historico.length ? `<ul>${dados.historico.map((item) => `<li>${escapeHtml(formatarDataHora(item.data_hora))} — ${escapeHtml(item.status_anterior || "-")} → ${escapeHtml(item.status_novo || "-")}: ${escapeHtml(item.motivo || "")}</li>`).join("")}</ul>` : "<p>Nenhum histórico disponível.</p>"}
       </section>
     `;
 
@@ -134,6 +271,20 @@ export async function renderDetalhe(
     container.querySelector("#btn-editar-solicitacao")?.addEventListener("click", () =>
       navegarPara("solicitacao", { solicitacaoId: sol.id })
     );
+
+    container.querySelectorAll(".btn-transicao").forEach((botao) => {
+      botao.addEventListener("click", async () => {
+        limparAlerta?.();
+        const motivo = container.querySelector("#workflow-motivo").value;
+        const resposta = await executarAcaoWorkflow(sol.id, usuario, {
+          statusNovo: botao.dataset.statusNovo,
+          motivo,
+        });
+        if (!resposta.ok) return mostrarAlerta?.(resposta.mensagem, "error");
+        mostrarAlerta?.("Etapa atualizada e registrada no histórico.", "success");
+        await carregarERenderizar();
+      });
+    });
 
     container.querySelector("#form-acompanhamento")?.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -152,13 +303,41 @@ export async function renderDetalhe(
     container.querySelector("#form-parecer")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       limparAlerta?.();
+      const resultado = container.querySelector("#parecer-resultado").value;
       const resposta = await criarParecer(sol.id, usuario, {
-        resultado: container.querySelector("#parecer-resultado").value,
+        resultado,
         justificativa: container.querySelector("#parecer-justificativa").value,
+        horasReconhecidas:
+          resultado === "DEFERIDO_PARCIALMENTE"
+            ? Number(container.querySelector("#parecer-horas").value)
+            : undefined,
       });
       if (!resposta.ok) return mostrarAlerta?.(resposta.mensagem, "error");
-      mostrarAlerta?.("Parecer registrado.", "success");
+
+      const statusNovo = obterDestinoParecer(usuario, sol, resultado);
+      const transicao = await executarAcaoWorkflow(sol.id, usuario, {
+        statusNovo,
+        motivo: container.querySelector("#parecer-justificativa").value,
+      });
+      if (!transicao.ok) {
+        mostrarAlerta?.(
+          `Parecer registrado, mas a etapa não avançou: ${transicao.mensagem}`,
+          "error"
+        );
+        await carregarERenderizar();
+        return;
+      }
+      mostrarAlerta?.("Parecer registrado e etapa atualizada.", "success");
       await carregarERenderizar();
+    });
+
+    container.querySelector("#parecer-resultado")?.addEventListener("change", (event) => {
+      const horasGroup = container.querySelector("#horas-reconhecidas-group");
+      if (horasGroup) {
+        horasGroup.hidden = event.target.value !== "DEFERIDO_PARCIALMENTE";
+        container.querySelector("#parecer-horas").required =
+          event.target.value === "DEFERIDO_PARCIALMENTE";
+      }
     });
   }
 

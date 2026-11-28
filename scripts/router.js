@@ -32,7 +32,13 @@ const ROTAS = Object.freeze({
   },
   detalhe: {
     publica: false,
-    perfis: [],
+    perfis: [
+      "ALUNO",
+      "SECRETARIA",
+      "PROFESSOR",
+      "COORDENACAO",
+      "DIRECAO",
+    ],
     render: renderDetalhe,
   },
   admin: {
@@ -44,7 +50,8 @@ const ROTAS = Object.freeze({
 
 function atualizarCabecalho(rotaAtual) {
   const header = document.getElementById("app-header");
-  const nameEl = document.getElementById("session-user-name");
+  const greetingEl = document.getElementById("session-user-greeting");
+  const avatarEl = document.getElementById("session-user-avatar");
   const roleEl = document.getElementById("session-user-role");
   const navButtons = document.querySelectorAll("#main-nav .nav-btn");
 
@@ -55,7 +62,10 @@ function atualizarCabecalho(rotaAtual) {
   }
 
   if (header) header.hidden = false;
-  if (nameEl) nameEl.textContent = sessao.usuario.nome;
+  if (greetingEl) greetingEl.textContent = `Olá, ${sessao.usuario.nome}`;
+  if (avatarEl) {
+    avatarEl.textContent = sessao.usuario.nome.trim().charAt(0).toUpperCase() || "U";
+  }
   if (roleEl) {
     roleEl.textContent = PERFIL_LABELS[sessao.usuario.perfil] || sessao.usuario.perfil;
   }

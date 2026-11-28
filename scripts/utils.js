@@ -4,6 +4,8 @@ const STATUS_LABELS = Object.freeze({
   EM_CONFERENCIA: "Em conferência",
   AGUARDANDO_CORRECAO: "Aguardando correção",
   EM_ANALISE_ACADEMICA: "Em análise acadêmica",
+  EM_ANALISE_PROFESSOR: "Em análise do Professor",
+  EM_ANALISE_COORDENACAO: "Em análise da Coordenação",
   AGUARDANDO_ASSINATURA: "Aguardando assinatura",
   FORMALIZADO: "Formalizado",
   EM_EXECUCAO: "Em execução",

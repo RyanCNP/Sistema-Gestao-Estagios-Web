@@ -56,9 +56,20 @@ export async function criarParecer(id, usuario, dados) {
     /** @type {import("../interfaces/workflow.interface.js").ParecerPayload} */
     const payload = {
       solicitacao_id: requireInteger(id, "Solicitação", { positive: true }),
-      resultado: requireText(dados.resultado, "Resultado", { maxLength: 100 }),
+      resultado: requireEnum(
+        dados.resultado,
+        ["APROVADO", "DEFERIDO", "DEFERIDO_PARCIALMENTE", "SOLICITAR_AJUSTE", "INDEFERIDO"],
+        "Resultado"
+      ),
       justificativa: requireText(dados.justificativa, "Justificativa"),
     };
+    if (dados.horasReconhecidas !== undefined) {
+      payload.horas_reconhecidas = requireInteger(
+        dados.horasReconhecidas,
+        "Horas reconhecidas",
+        { positive: true }
+      );
+    }
     const parecer = await apiRequest("/pareceres", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -69,9 +80,53 @@ export async function criarParecer(id, usuario, dados) {
   }
 }
 
-export async function executarAcaoWorkflow() {
-  return {
-    ok: false,
-    mensagem: "A API não disponibiliza endpoint para transição de status neste momento.",
-  };
+export async function executarAcaoWorkflow(id, usuario, dados) {
+  const perfisPermitidos = [
+    "ALUNO",
+    "SECRETARIA",
+    "PROFESSOR",
+    "COORDENACAO",
+    "DIRECAO",
+  ];
+  if (!perfisPermitidos.includes(usuario.perfil)) {
+    return { ok: false, mensagem: "Seu perfil não pode avançar esta solicitação." };
+  }
+
+  try {
+    /** @type {import("../interfaces/workflow.interface.js").TransicaoSolicitacaoPayload} */
+    const payload = {
+      status_novo: requireEnum(
+        dados.statusNovo,
+        [
+          "RASCUNHO",
+          "ENVIADO",
+          "EM_CONFERENCIA",
+          "AGUARDANDO_CORRECAO",
+          "EM_ANALISE_ACADEMICA",
+          "EM_ANALISE_PROFESSOR",
+          "EM_ANALISE_COORDENACAO",
+          "AGUARDANDO_ASSINATURA",
+          "FORMALIZADO",
+          "EM_EXECUCAO",
+          "EM_AVALIACAO_FINAL",
+          "CONCLUIDO",
+          "PARCIAL",
+          "INDEFERIDO",
+          "CANCELADO",
+        ],
+        "Status"
+      ),
+      motivo: requireText(dados.motivo, "Motivo"),
+    };
+    const resposta = await apiRequest(
+      `/solicitacoes/${requireInteger(id, "Solicitação", { positive: true })}/transicoes`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    return { ok: true, ...resposta };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
+  }
 }
