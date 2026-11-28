@@ -1,11 +1,13 @@
 import {
-  criarParecer,
-  executarAcaoWorkflow,
   listarDadosVinculadosSolicitacao,
   obterSolicitacaoPorId,
+} from "../scripts/api/api-solicitacao.js";
+import {
+  criarParecer,
+  executarAcaoWorkflow,
   registrarHorasERelatorio,
-} from "../scripts/api.js";
-import { PERFIS } from "../scripts/auth.js";
+} from "../scripts/api/api-workflow.js";
+import { PERFIS } from "../scripts/service/auth.service.js";
 import { escapeHtml, formatarDataHora, formatarStatus } from "../scripts/utils.js";
 
 function obterStatusRetornoCorrecao(historico) {

@@ -1,4 +1,4 @@
-import { PERFIS } from "../scripts/auth.js";
+import { PERFIS } from "../scripts/service/auth.service.js";
 import { renderAdminContas } from "./admin-contas.js";
 import { renderAdminCatalogos } from "./admin-catalogos.js";
 

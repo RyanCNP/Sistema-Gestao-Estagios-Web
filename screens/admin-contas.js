@@ -4,9 +4,9 @@ import {
   criarCadastroAluno,
   criarConta,
   listarContas,
-  listarCursosParametros,
-} from "../scripts/api.js";
-import { PERFIS } from "../scripts/auth.js";
+} from "../scripts/api/api-admin.js";
+import { listarCursosParametros } from "../scripts/api/api-cadastros.js";
+import { PERFIS } from "../scripts/service/auth.service.js";
 import { escapeHtml } from "../scripts/utils.js";
 
 const PERFIS_CONTA = [

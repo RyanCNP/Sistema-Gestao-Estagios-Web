@@ -4,7 +4,7 @@ import {
   logout,
   PERFIL_LABELS,
   temPerfil,
-} from "../scripts/auth.js";
+} from "./service/auth.service.js";
 
 import { limparAlerta, mostrarAlerta } from "./utils.js";
 import {

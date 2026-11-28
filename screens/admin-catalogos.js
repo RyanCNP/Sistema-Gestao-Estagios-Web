@@ -3,16 +3,16 @@ import {
   atualizarParametroCurso,
   criarConcedente,
   criarCurso,
-  listarConcedentesAdmin,
+  listarConcedentes,
   listarCursosParametros,
-} from "../scripts/api.js";
+} from "../scripts/api/api-cadastros.js";
 import { escapeHtml } from "../scripts/utils.js";
 
 export async function renderAdminCatalogos(container, context) {
   const { usuario } = context;
   const [resCursos, resConcedentes] = await Promise.all([
     listarCursosParametros(usuario),
-    listarConcedentesAdmin(),
+    listarConcedentes(),
   ]);
 
   if (!resCursos.ok || !resConcedentes.ok) {

@@ -1,9 +1,9 @@
-import { apiRequest } from "./api/api-client.js";
+import { apiRequest } from "../api/api-client.js";
 import {
   requireEnum,
   requireInteger,
   requireText,
-} from "./service/api-payload.service.js";
+} from "./api-payload.service.js";
 
 export const SESSION_KEY = "estagios_session_v1";
 
@@ -41,7 +41,7 @@ export function isAutenticado() {
 
 export async function loginComCredenciais(email, senha) {
   try {
-    /** @type {import("./interfaces/auth.interface.js").LoginPayload} */
+    /** @type {import("../interfaces/auth.interface.js").LoginPayload} */
     const payload = {
       email: requireText(email, "E-mail", { maxLength: 254 }).toLowerCase(),
       password: requireText(senha, "Senha", { maxLength: 1024 }),

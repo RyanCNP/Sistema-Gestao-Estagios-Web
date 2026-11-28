@@ -1,4 +1,4 @@
-import { loginComCredenciais } from "../scripts/auth.js";
+import { loginComCredenciais } from "../scripts/service/auth.service.js";
 
 export async function renderLogin(container, { onLoginSuccess, mostrarAlerta, limparAlerta }) {
   container.innerHTML = `

@@ -2,7 +2,7 @@ import {
   listarConcedentes,
   obterSolicitacaoPorId,
   salvarSolicitacao,
-} from "../scripts/api.js";
+} from "../scripts/api/api-solicitacao.js";
 import { escapeHtml } from "../scripts/utils.js";
 
 export async function renderSolicitacao(

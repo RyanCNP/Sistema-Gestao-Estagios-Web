@@ -1,5 +1,5 @@
-import { listarSolicitacoes } from "../scripts/api.js";
-import { PERFIS, PERFIL_LABELS } from "../scripts/auth.js";
+import { listarSolicitacoes } from "../scripts/api/api-solicitacao.js";
+import { PERFIS, PERFIL_LABELS } from "../scripts/service/auth.service.js";
 import { escapeHtml, formatarDataHora, formatarStatus } from "../scripts/utils.js";
 
 const MODALIDADE_LABELS = Object.freeze({

@@ -1,5 +1,5 @@
 import { apiRequest, ApiRequestError } from "./api-client.js";
-import { PERFIS } from "../auth.js";
+import { PERFIS } from "../service/auth.service.js";
 import {
   requireEnum,
   requireInteger,
