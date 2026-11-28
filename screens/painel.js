@@ -11,37 +11,37 @@ const MODALIDADE_LABELS = Object.freeze({
 const CONFIG_PAINEL_PERFIL = Object.freeze({
   [PERFIS.ALUNO]: {
     titulo: "Minhas Solicitações de Estágio",
-    subtitulo: "Acompanhe o andamento, corrija pendências e envie relatórios.",
+    subtitulo: "Consulte suas solicitações e acompanhe os dados disponíveis na API.",
     statusPadrao: "",
     acaoPrimaria: { label: "+ Nova Solicitação", rota: "solicitacao" },
   },
   [PERFIS.SECRETARIA]: {
     titulo: "Fila da Secretaria / Setor de Estágios",
-    subtitulo: "Conferência documental, protocolo, encaminhamento e encerramento.",
+    subtitulo: "Consulte solicitações e cadastros permitidos para a Secretaria.",
     statusPadrao: "EM_CONFERENCIA",
     acaoPrimaria: { label: "Gerenciar Cadastros", rota: "admin" },
   },
   [PERFIS.PROFESSOR]: {
     titulo: "Painel do Professor Responsável",
-    subtitulo: "Avaliação técnica de PAE, relatórios parciais/finais e pareceres.",
-    statusPadrao: "EM_ANALISE_ACADEMICA",
+    subtitulo: "Consulte solicitações e registre pareceres disponíveis na API.",
+    statusPadrao: "EM_ANALISE_PROFESSOR",
     acaoPrimaria: null,
   },
   [PERFIS.COORDENACAO]: {
     titulo: "Painel da Coordenação de Curso",
-    subtitulo: "Validação de pertinência ao PPC, equivalência e equiparação.",
-    statusPadrao: "EM_ANALISE_ACADEMICA",
+    subtitulo: "Consulte solicitações e registre pareceres disponíveis na API.",
+    statusPadrao: "EM_ANALISE_COORDENACAO",
     acaoPrimaria: null,
   },
   [PERFIS.DIRECAO]: {
     titulo: "Painel da Direção da Unidade",
-    subtitulo: "Dossiês validados aguardando registro de ciência/assinatura (simulação).",
+    subtitulo: "Acesso de leitura a dossiês autorizados para formalização.",
     statusPadrao: "AGUARDANDO_ASSINATURA",
     acaoPrimaria: null,
   },
   [PERFIS.ADMIN]: {
     titulo: "Painel do Administrador Técnico",
-    subtitulo: "Monitoramento do ambiente demonstrativo e gestão de contas/parâmetros.",
+    subtitulo: "Gestão de contas, cursos, concedentes e parâmetros.",
     statusPadrao: "",
     acaoPrimaria: { label: "Cadastros e Perfis", rota: "admin" },
   },
@@ -51,6 +51,12 @@ export async function renderPainel(container, { sessao, navegarPara, mostrarAler
   const usuario = sessao.usuario;
   const cfg = CONFIG_PAINEL_PERFIL[usuario.perfil] || CONFIG_PAINEL_PERFIL[PERFIS.ALUNO];
   const isAluno = usuario.perfil === PERFIS.ALUNO;
+  const podeListarSolicitacoes = [
+    PERFIS.ALUNO,
+    PERFIS.SECRETARIA,
+    PERFIS.PROFESSOR,
+    PERFIS.COORDENACAO,
+  ].includes(usuario.perfil);
 
   const filtrosAtuais = {
     status: cfg.statusPadrao,
@@ -85,7 +91,9 @@ export async function renderPainel(container, { sessao, navegarPara, mostrarAler
       }
     </section>
 
-    <section class="card" aria-label="Filtros e listagem">
+    ${
+      podeListarSolicitacoes
+        ? `<section class="card" aria-label="Filtros e listagem">
       <form id="form-filtros" class="card-header">
         <div class="form-group">
           <label for="filtro-status">Status</label>
@@ -96,6 +104,8 @@ export async function renderPainel(container, { sessao, navegarPara, mostrarAler
             <option value="EM_CONFERENCIA">Em conferência</option>
             <option value="AGUARDANDO_CORRECAO">Aguardando correção</option>
             <option value="EM_ANALISE_ACADEMICA">Em análise acadêmica</option>
+            <option value="EM_ANALISE_PROFESSOR">Em análise do Professor</option>
+            <option value="EM_ANALISE_COORDENACAO">Em análise da Coordenação</option>
             <option value="AGUARDANDO_ASSINATURA">Aguardando assinatura</option>
             <option value="FORMALIZADO">Formalizado</option>
             <option value="EM_EXECUCAO">Em execução</option>
@@ -124,8 +134,27 @@ export async function renderPainel(container, { sessao, navegarPara, mostrarAler
       </form>
 
       <div id="painel-lista" class="table-wrapper"></div>
-    </section>
+    </section>`
+        : usuario.perfil === PERFIS.DIRECAO
+          ? `<section class="card">
+              <h2>Dossiês para formalização</h2>
+              <p>A API não disponibiliza uma rota para listar dossiês da Direção. Nenhum processo será carregado por uma rota não autorizada.</p>
+            </section>`
+          : `<section class="card">
+              <h2>Administração do sistema</h2>
+              <p>Use a área de cadastros para gerenciar usuários e parâmetros. Este perfil não consulta solicitações acadêmicas.</p>
+            </section>`
+    }
   `;
+
+  if (!podeListarSolicitacoes) {
+    if (cfg.acaoPrimaria) {
+      container.querySelector("#btn-acao-primaria")?.addEventListener("click", () => {
+        navegarPara(cfg.acaoPrimaria.rota);
+      });
+    }
+    return;
+  }
 
   const statusSelect = container.querySelector("#filtro-status");
   statusSelect.value = filtrosAtuais.status;
