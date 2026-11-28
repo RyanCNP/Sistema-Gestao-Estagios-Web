@@ -1,5 +1,14 @@
 import { API_BASE_URL } from "../service/enviroment.service.js";
 
+export class ApiRequestError extends Error {
+  constructor(message, status, data) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.data = data;
+  }
+}
+
 function getToken() {
   try {
     const sessao = JSON.parse(sessionStorage.getItem("estagios_session_v1"));
@@ -35,7 +44,7 @@ export async function apiRequest(path, options = {}) {
       window.location.hash = "#/login";
     }
     const mensagem = data?.message || data?.mensagem || `Erro da API (${response.status}).`;
-    throw new Error(mensagem);
+    throw new ApiRequestError(mensagem, response.status, data);
   }
 
   return data;

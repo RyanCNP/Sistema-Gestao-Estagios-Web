@@ -68,18 +68,37 @@ export async function loginComCredenciais(email, senha) {
       },
     };
 
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessao));
+
     if (
       resultado.usuario.perfil === PERFIS.ALUNO &&
       resultado.usuario.aluno_id !== undefined
     ) {
-      sessao.usuario.alunoId = requireInteger(
-        resultado.usuario.aluno_id,
-        "ID do cadastro de aluno",
-        { positive: true }
-      );
+      try {
+        const alunoId = requireInteger(
+          resultado.usuario.aluno_id,
+          "ID do cadastro de aluno",
+          { positive: true }
+        );
+        const [aluno, cursos] = await Promise.all([
+          apiRequest(`/alunos/${alunoId}`),
+          apiRequest("/cursos"),
+        ]);
+        sessao.usuario = {
+          ...sessao.usuario,
+          alunoId,
+          matricula: aluno.matricula,
+          cursoId: aluno.curso_id,
+          curso: cursos.find((curso) => curso.id === aluno.curso_id)?.nome || "",
+          situacaoMatricula: aluno.situacao_matricula,
+        };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessao));
+      } catch (erro) {
+        sessionStorage.removeItem(SESSION_KEY);
+        return { ok: false, mensagem: erro.message };
+      }
     }
 
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessao));
     return { ok: true, sessao };
   } catch (erro) {
     return { ok: false, mensagem: erro.message };

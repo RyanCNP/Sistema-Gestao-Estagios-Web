@@ -13,8 +13,16 @@ export {
 } from "./api/api-workflow.js";
 export {
   alternarSituacaoMatricula,
-  atualizarParametroCurso,
+  atualizarConta,
+  criarCadastroAluno,
   criarConta,
   listarContas,
-  listarCursosParametros,
 } from "./api/api-admin.js";
+export {
+  atualizarConcedente,
+  atualizarParametroCurso,
+  criarConcedente,
+  criarCurso,
+  listarConcedentes as listarConcedentesAdmin,
+  listarCursosParametros,
+} from "./api/api-cadastros.js";
