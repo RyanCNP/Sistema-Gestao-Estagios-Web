@@ -1,190 +1,187 @@
+import { apiRequest } from "./api-client.js";
 import { PERFIS } from "../auth.js";
-import { CURSOS_DEMO } from "./api-seed.js";
 import {
-  carregarSolicitacoes,
-  persistirSolicitacoes,
-  podeAcessarSolicitacao,
-} from "./api-storage.js";
+  requireEnum,
+  requireInteger,
+  requireNullableInteger,
+} from "../service/api-payload.service.js";
+
+function obterAlunoId(usuario) {
+  const alunoId = usuario?.alunoId;
+  if (!Number.isInteger(alunoId) || alunoId <= 0) {
+    throw new Error(
+      "A API não informou o ID do cadastro de aluno associado à sessão. Faça login novamente ou contate o suporte."
+    );
+  }
+  return alunoId;
+}
+
+async function enriquecerSolicitacao(solicitacao) {
+  let alunoNome = `Aluno ${solicitacao.aluno_id}`;
+  let matricula = "";
+  let curso = "";
+  let concedente = `Concedente ${solicitacao.concedente_id || "não informado"}`;
+
+  try {
+    if (solicitacao.aluno_id) {
+      const aluno = await apiRequest(`/alunos/${solicitacao.aluno_id}`);
+      matricula = aluno.matricula;
+      if (aluno.usuario_id) {
+        try {
+          const usuario = await apiRequest(`/usuarios/${aluno.usuario_id}`);
+          alunoNome = usuario.nome;
+        } catch {}
+      }
+
+      const cursos = await apiRequest("/cursos");
+      curso = cursos.find((item) => item.id === aluno.curso_id)?.nome || "";
+    }
+  } catch {}
+
+  try {
+    if (solicitacao.concedente_id) {
+      const empresa = await apiRequest(`/concedentes/${solicitacao.concedente_id}`);
+      concedente = empresa.razao_social;
+    }
+  } catch {}
+
+  return {
+    ...solicitacao,
+    id: String(solicitacao.id),
+    alunoId: solicitacao.aluno_id,
+    alunoNome,
+    matricula,
+    curso,
+    concedente,
+    criadaEm: solicitacao.criada_em,
+    enviadaEm: solicitacao.enviada_em,
+  };
+}
 
 export async function listarCursos() {
-  return CURSOS_DEMO;
+  const cursos = await apiRequest("/cursos");
+  return cursos.map((curso) => ({
+    id: requireInteger(curso.id, "Curso", { positive: true }),
+    nome: String(curso.nome),
+    carga_horaria_estagio: requireInteger(
+      curso.carga_horaria_estagio,
+      "Carga horária",
+      { positive: true }
+    ),
+    permite_equiparacao: typeof curso.permite_equiparacao === "boolean"
+      ? curso.permite_equiparacao
+      : curso.permite_equiparacao === 1,
+  }));
+}
+
+export async function listarConcedentes() {
+  const concedentes = await apiRequest("/concedentes");
+  return concedentes.map((concedente) => ({
+    ...concedente,
+    id: requireInteger(concedente.id, "Concedente", { positive: true }),
+  }));
 }
 
 export async function listarSolicitacoes(usuario, filtros = {}) {
-  const todas = carregarSolicitacoes();
+  let solicitacoes;
+  if (usuario.perfil === PERFIS.ALUNO) {
+    const alunoId = obterAlunoId(usuario);
+    solicitacoes = await apiRequest(`/solicitacoes/aluno/${alunoId}`);
+  } else {
+    solicitacoes = await apiRequest("/solicitacoes");
+  }
 
-  let visiveis =
-    usuario.perfil === PERFIS.ALUNO
-      ? todas.filter((s) => s.alunoId === usuario.id)
-      : todas;
+  let resultado = await Promise.all(solicitacoes.map(enriquecerSolicitacao));
 
   if (filtros.status) {
-    visiveis = visiveis.filter((s) => s.status === filtros.status);
+    resultado = resultado.filter((item) => item.status === filtros.status);
   }
   if (filtros.curso) {
-    const termoCurso = filtros.curso.toLowerCase();
-    visiveis = visiveis.filter((s) => s.curso.toLowerCase().includes(termoCurso));
+    const termo = filtros.curso.toLowerCase();
+    resultado = resultado.filter((item) => item.curso.toLowerCase().includes(termo));
   }
   if (filtros.busca) {
     const termo = filtros.busca.toLowerCase();
-    visiveis = visiveis.filter(
-      (s) =>
-        s.id.toLowerCase().includes(termo) ||
-        s.alunoNome.toLowerCase().includes(termo) ||
-        s.concedente.toLowerCase().includes(termo)
+    resultado = resultado.filter((item) =>
+      [item.id, item.alunoNome, item.concedente]
+        .some((valor) => String(valor || "").toLowerCase().includes(termo))
     );
   }
-
-  return visiveis;
+  return resultado;
 }
 
 export async function obterSolicitacaoPorId(id, usuario) {
-  const todas = carregarSolicitacoes();
-  const encontrada = todas.find((s) => s.id === id);
-  if (!encontrada) {
-    return { ok: false, mensagem: "Solicitação não encontrada." };
+  try {
+    const solicitacao = await apiRequest(`/solicitacoes/${id}`);
+    const enriquecida = await enriquecerSolicitacao(solicitacao);
+    return { ok: true, solicitacao: enriquecida };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
   }
-
-  if (!podeAcessarSolicitacao(encontrada, usuario)) {
-    return { ok: false, mensagem: "Acesso negado: esta solicitação pertence a outro aluno." };
-  }
-
-  return { ok: true, solicitacao: encontrada };
-}
-
-function validarEnvioSolicitacao(dados, cursoObj) {
-  if (!dados.cursoId || !dados.modalidade) {
-    return "Selecione o curso e a modalidade da solicitação antes de enviar.";
-  }
-
-  if (dados.modalidade === "ESTAGIO_REGULAR" && dados.situacaoMatricula !== "REGULAR") {
-    return "Envio bloqueado: sua matrícula está irregular. Regularize sua situação junto à Secretaria.";
-  }
-
-  if (dados.modalidade === "EQUIPARACAO" && cursoObj && !cursoObj.permiteEquiparacao) {
-    return "Equiparação não prevista no PPC do curso selecionado. Encaminhe para análise da regra institucional.";
-  }
-
-  if (!dados.concedente || !dados.periodoInicio || !dados.periodoFim) {
-    return "Informe concedente/atividade e o período previsto (início e término).";
-  }
-
-  if (Number(dados.horasPrevistas) <= 0) {
-    return "Informe uma carga horária prevista maior que zero.";
-  }
-
-  if (!dados.pae.descricao || !dados.pae.tecnicas || !dados.pae.compatibilidade) {
-    return "Preencha a descrição das atividades, técnicas utilizadas e compatibilidade com o curso.";
-  }
-
-  const tiposAnexados = new Set((dados.documentos || []).map((d) => d.tipo));
-
-  if (dados.modalidade === "ESTAGIO_REGULAR") {
-    if (!tiposAnexados.has("TCE") || !tiposAnexados.has("PAE")) {
-      return "Para Estágio Regular, anexe os documentos de exemplo de TCE e PAE antes de enviar.";
-    }
-  }
-
-  if (dados.modalidade === "EQUIVALENCIA") {
-    if (!tiposAnexados.has("COMPROVANTE_VINCULO") && !tiposAnexados.has("OUTRO")) {
-      return "Para Equivalência, anexe documento comprobatório de vínculo ou atividade.";
-    }
-  }
-
-  return null;
 }
 
 export async function salvarSolicitacao(payload, usuario, { enviar = false } = {}) {
-  const todas = carregarSolicitacoes();
-  const cursoObj = CURSOS_DEMO.find((c) => c.id === payload.cursoId) || CURSOS_DEMO[0];
+  try {
+    let solicitacao;
 
-  const dadosNormalizados = {
-    ...payload,
-    curso: cursoObj ? cursoObj.nome : payload.curso || "",
-    horasPrevistas: Number(payload.horasPrevistas || 0),
-    situacaoMatricula: usuario.situacaoMatricula || "REGULAR",
-  };
-
-  if (enviar) {
-    const erroValidacao = validarEnvioSolicitacao(dadosNormalizados, cursoObj);
-    if (erroValidacao) {
-      return { ok: false, mensagem: erroValidacao };
-    }
-  }
-
-  const agora = new Date().toISOString();
-  const indiceExistente = payload.id
-    ? todas.findIndex((s) => s.id === payload.id)
-    : -1;
-
-  if (indiceExistente >= 0) {
-    const atual = todas[indiceExistente];
-    if (!podeAcessarSolicitacao(atual, usuario)) {
-      return { ok: false, mensagem: "Acesso negado para editar esta solicitação." };
-    }
-
-    const proximoStatus = enviar
-      ? atual.status === "AGUARDANDO_CORRECAO"
-        ? "EM_CONFERENCIA"
-        : "ENVIADO"
-      : atual.status;
-
-    const historicoAtual = Array.isArray(atual.historico) ? [...atual.historico] : [];
-    if (enviar) {
-      historicoAtual.push({
-        dataHora: agora,
-        autor: usuario.nome,
-        statusAnterior: atual.status,
-        statusNovo: proximoStatus,
-        motivo:
-          atual.status === "AGUARDANDO_CORRECAO"
-            ? "Pendências corrigidas e documentos reenviados para conferência."
-            : "Solicitação enviada para conferência documental.",
+    if (payload.id) {
+      /** @type {import("../interfaces/solicitacao.interface.js").AtualizarSolicitacaoPayload} */
+      const body = {
+        modalidade: requireEnum(
+          payload.modalidade,
+          ["ESTAGIO_REGULAR", "EQUIVALENCIA", "EQUIPARACAO"],
+          "Modalidade"
+        ),
+        concedente_id: requireNullableInteger(payload.concedenteId, "Concedente"),
+      };
+      solicitacao = await apiRequest(`/solicitacoes/${payload.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+    } else {
+      const alunoId = requireInteger(obterAlunoId(usuario), "Aluno", { positive: true });
+      /** @type {import("../interfaces/solicitacao.interface.js").CriarSolicitacaoPayload} */
+      const body = {
+        aluno_id: alunoId,
+        modalidade: requireEnum(
+          payload.modalidade,
+          ["ESTAGIO_REGULAR", "EQUIVALENCIA", "EQUIPARACAO"],
+          "Modalidade"
+        ),
+        concedente_id: requireNullableInteger(payload.concedenteId, "Concedente"),
+      };
+      solicitacao = await apiRequest("/solicitacoes", {
+        method: "POST",
+        body: JSON.stringify(body),
       });
     }
 
-    const salva = {
-      ...atual,
-      ...dadosNormalizados,
-      status: proximoStatus,
-      pendenciaAtual: enviar ? null : atual.pendenciaAtual,
-      enviadaEm: enviar ? agora : atual.enviadaEm,
-      historico: historicoAtual,
+    return {
+      ok: true,
+      solicitacao: await enriquecerSolicitacao(solicitacao),
+      enviada: enviar,
     };
-
-    todas[indiceExistente] = salva;
-    persistirSolicitacoes(todas);
-    return { ok: true, solicitacao: salva, enviada: enviar };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
   }
+}
 
-  const novoId = `SOL-2026-${String(todas.length + 1).padStart(3, "0")}`;
-  const statusInicial = enviar ? "ENVIADO" : "RASCUNHO";
+export async function listarDadosVinculadosSolicitacao(id) {
+  const recursos = [
+    ["documentos", `/documentos/solicitacao/${id}`],
+    ["pareceres", `/pareceres/solicitacao/${id}`],
+    ["registrosHoras", `/registros-hora/solicitacao/${id}`],
+    ["relatorios", `/relatorios/solicitacao/${id}`],
+    ["historico", `/historico-status/solicitacao/${id}`],
+  ];
 
-  const novaSolicitacao = {
-    id: novoId,
-    alunoId: usuario.id,
-    alunoNome: usuario.nome,
-    matricula: usuario.matricula || "00000000",
-    ...dadosNormalizados,
-    horasCumpridas: 0,
-    status: statusInicial,
-    criadaEm: agora,
-    enviadaEm: enviar ? agora : null,
-    pendenciaAtual: null,
-    historico: [
-      {
-        dataHora: agora,
-        autor: usuario.nome,
-        statusAnterior: null,
-        statusNovo: statusInicial,
-        motivo: enviar
-          ? "Solicitação criada e enviada para análise da Secretaria."
-          : "Rascunho salvo pelo aluno.",
-      },
-    ],
-  };
-
-  todas.unshift(novaSolicitacao);
-  persistirSolicitacoes(todas);
-  return { ok: true, solicitacao: novaSolicitacao, enviada: enviar };
+  const resultado = {};
+  await Promise.all(recursos.map(async ([nome, path]) => {
+    try {
+      resultado[nome] = await apiRequest(path);
+    } catch {
+      resultado[nome] = [];
+    }
+  }));
+  return resultado;
 }

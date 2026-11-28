@@ -47,7 +47,7 @@ const CONFIG_PAINEL_PERFIL = Object.freeze({
   },
 });
 
-export async function renderPainel(container, { sessao, navegarPara }) {
+export async function renderPainel(container, { sessao, navegarPara, mostrarAlerta }) {
   const usuario = sessao.usuario;
   const cfg = CONFIG_PAINEL_PERFIL[usuario.perfil] || CONFIG_PAINEL_PERFIL[PERFIS.ALUNO];
   const isAluno = usuario.perfil === PERFIS.ALUNO;
@@ -138,7 +138,14 @@ export async function renderPainel(container, { sessao, navegarPara }) {
 
   async function atualizarTabela() {
     const listaEl = container.querySelector("#painel-lista");
-    const itens = await listarSolicitacoes(usuario, filtrosAtuais);
+    let itens;
+    try {
+      itens = await listarSolicitacoes(usuario, filtrosAtuais);
+    } catch (erro) {
+      listaEl.innerHTML = `<p>Não foi possível carregar as solicitações.</p>`;
+      mostrarAlerta?.(erro.message, "error");
+      return;
+    }
 
     if (!itens.length) {
       listaEl.innerHTML = `<p>Nenhuma solicitação encontrada para os filtros selecionados.</p>`;
