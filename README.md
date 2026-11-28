@@ -36,6 +36,10 @@ ambientes, atualize a URL da API e permita a origem real em `WEB_ORIGINS`.
 Credenciais SMTP são configuradas somente no `.env` da API; não devem ser
 armazenadas no front.
 
+Para testar o login, prepare o banco na API com `npm run migrate` e
+`npm run seed`, depois use uma das contas da seção
+[Contas de teste do README da API](https://github.com/RyanCNP/Sistema-Gestao-Estagios-API#contas-de-teste).
+
 ## Organização do código
 
 ```text
