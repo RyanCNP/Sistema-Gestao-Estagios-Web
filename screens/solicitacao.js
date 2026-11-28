@@ -33,7 +33,7 @@ export async function renderSolicitacao(
       <div class="card-header">
         <div>
           <h1 id="solicitacao-title">${existente ? `Editar Solicitação ${escapeHtml(existente.id)}` : "Nova Solicitação de Estágio"}</h1>
-          <p>Salve a solicitação como rascunho e use a página do dossiê para enviá-la. O envio de arquivos ainda não está disponível na API.</p>
+          <p>Salve a solicitação como rascunho. No dossiê, envie os documentos em PDF e acompanhe a conferência da Secretaria.</p>
         </div>
         <button type="button" id="btn-voltar-painel" class="btn btn-outline">Voltar ao Painel</button>
       </div>

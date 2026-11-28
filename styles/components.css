@@ -168,6 +168,45 @@
   font-size: 0.8rem;
 }
 
+.document-list,
+.document-review-history {
+  display: grid;
+  gap: 12px;
+  padding-left: 20px;
+}
+
+.document-entry {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.document-entry-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.document-entry-heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.document-entry small,
+.document-review-status {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.document-review-history p {
+  margin-block: 4px;
+}
+
+.document-upload-form,
+.form-review-document {
+  margin-block: 12px;
+}
+
 .form-group {
   display: flex;
   flex-direction: column;
