@@ -15,4 +15,9 @@
  * @property {number} solicitacao_id
  * @property {string} resultado
  * @property {string} justificativa
+ * @property {number} [horas_reconhecidas]
+ *
+ * @typedef {Object} TransicaoSolicitacaoPayload
+ * @property {import("./domain.interface.js").StatusSolicitacao} status_novo
+ * @property {string} motivo
  */
