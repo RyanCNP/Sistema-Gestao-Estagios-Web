@@ -4,6 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { documentosAguardamConferencia } from "../screens/documentos.js";
+import { renderLogin } from "../screens/login.js";
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -62,4 +63,60 @@ test("a nova versão de um tipo de documento exige nova conferência", () => {
     ]),
     false
   );
+});
+
+test("login alterna a visibilidade da senha e encaminha erros de validação", async () => {
+  const listeners = {};
+  const attributes = new Map();
+  const senhaInput = { type: "password", value: "" };
+  const emailInput = { value: "" };
+  const alerts = [];
+  const toggleButton = {
+    addEventListener: (eventName, listener) => {
+      listeners[`toggle:${eventName}`] = listener;
+    },
+    setAttribute: (name, value) => attributes.set(name, value),
+  };
+  const iconeMostrar = { hidden: false };
+  const iconeOcultar = { hidden: true };
+  const form = {
+    addEventListener: (eventName, listener) => {
+      listeners[`form:${eventName}`] = listener;
+    },
+  };
+  const elements = new Map([
+    ["#form-login", form],
+    ["#login-email", emailInput],
+    ["#login-senha", senhaInput],
+    ["#toggle-senha", toggleButton],
+    [".password-toggle-show", iconeMostrar],
+    [".password-toggle-hide", iconeOcultar],
+  ]);
+  const container = {
+    set innerHTML(markup) {
+      this.markup = markup;
+    },
+    querySelector: (selector) => elements.get(selector),
+  };
+
+  await renderLogin(container, {
+    mostrarAlerta: (message, type) => alerts.push({ message, type }),
+    limparAlerta: () => {},
+  });
+  listeners["toggle:click"]();
+  assert.equal(senhaInput.type, "text");
+  assert.equal(attributes.get("aria-label"), "Ocultar senha");
+  assert.equal(attributes.get("aria-pressed"), "true");
+  assert.equal(iconeMostrar.hidden, true);
+  assert.equal(iconeOcultar.hidden, false);
+
+  listeners["toggle:click"]();
+  assert.equal(senhaInput.type, "password");
+  assert.equal(attributes.get("aria-label"), "Mostrar senha");
+  assert.equal(attributes.get("aria-pressed"), "false");
+
+  await listeners["form:submit"]({ preventDefault() {} });
+  assert.equal(alerts.length, 1);
+  assert.equal(alerts[0].type, "error");
+  assert.ok(alerts[0].message);
 });

@@ -66,9 +66,14 @@ function atualizarCabecalho(rotaAtual) {
   }
 
   if (header) header.hidden = false;
-  if (greetingEl) greetingEl.textContent = `Olá, ${sessao.usuario.nome}`;
+  const nomeUsuario =
+    typeof sessao.usuario.nome === "string" ? sessao.usuario.nome.trim() : "";
+  if (greetingEl) {
+    greetingEl.textContent = `Olá, ${nomeUsuario || "Usuário"}`;
+    greetingEl.title = nomeUsuario;
+  }
   if (avatarEl) {
-    avatarEl.textContent = sessao.usuario.nome.trim().charAt(0).toUpperCase() || "U";
+    avatarEl.textContent = nomeUsuario.charAt(0).toUpperCase() || "U";
   }
   if (roleEl) {
     roleEl.textContent = PERFIL_LABELS[sessao.usuario.perfil] || sessao.usuario.perfil;
@@ -102,6 +107,8 @@ export async function navegarPara(nomeRota, params = {}) {
     window.location.hash = "#/login";
     await ROTAS.login.render(appEl, {
       onLoginSuccess: () => navegarPara("painel"),
+      mostrarAlerta,
+      limparAlerta,
     });
     appEl.focus();
     return;
