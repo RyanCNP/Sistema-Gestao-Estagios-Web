@@ -9,15 +9,27 @@ import {
 } from "../scripts/api/api-workflow.js";
 import { PERFIS } from "../scripts/service/auth.service.js";
 import { escapeHtml, formatarDataHora, formatarStatus } from "../scripts/utils.js";
+import {
+  conectarEventosDocumentos,
+  documentosAguardamConferencia,
+  renderSecaoDocumentos,
+} from "./documentos.js";
 
-function obterStatusRetornoCorrecao(historico) {
+function obterStatusRetornoCorrecao(historico, documentos) {
   const correcao = [...historico]
     .sort((a, b) => b.id - a.id)
     .find((item) => item.status_novo === "AGUARDANDO_CORRECAO");
   if (!correcao?.status_anterior) return null;
-  return correcao.status_anterior === "EM_ANALISE_ACADEMICA"
+  const statusRetorno = correcao.status_anterior === "EM_ANALISE_ACADEMICA"
     ? "EM_ANALISE_PROFESSOR"
     : correcao.status_anterior;
+  if (
+    ["EM_ANALISE_PROFESSOR", "EM_ANALISE_COORDENACAO"].includes(statusRetorno) &&
+    documentosAguardamConferencia(documentos)
+  ) {
+    return "EM_CONFERENCIA";
+  }
+  return statusRetorno;
 }
 
 function obterDestinoParecer(usuario, solicitacao, resultado) {
@@ -80,6 +92,12 @@ export async function renderDetalhe(
     const podeEditar = usuario.perfil === PERFIS.ALUNO &&
       ["RASCUNHO", "AGUARDANDO_CORRECAO"].includes(sol.status);
     const podeRegistrar = usuario.perfil === PERFIS.ALUNO && sol.status === "EM_EXECUCAO";
+    const podeEnviarDocumento =
+      usuario.perfil === PERFIS.ALUNO &&
+      ["RASCUNHO", "AGUARDANDO_CORRECAO"].includes(sol.status);
+    const podeAvaliarDocumento =
+      usuario.perfil === PERFIS.SECRETARIA &&
+      sol.status === "EM_CONFERENCIA";
     const podeParecer =
       (usuario.perfil === PERFIS.PROFESSOR &&
         sol.status === "EM_ANALISE_PROFESSOR") ||
@@ -93,7 +111,10 @@ export async function renderDetalhe(
       usuario.perfil === PERFIS.ALUNO &&
       sol.status === "AGUARDANDO_CORRECAO"
     ) {
-      const statusRetorno = obterStatusRetornoCorrecao(dados.historico);
+      const statusRetorno = obterStatusRetornoCorrecao(
+        dados.historico,
+        dados.documentos
+      );
       if (statusRetorno) {
         acaoWorkflow.push({
           statusNovo: statusRetorno,
@@ -238,10 +259,10 @@ export async function renderDetalhe(
         </section>
       ` : ""}
 
-      <section class="card">
-        <h2>Documentos</h2>
-        ${dados.documentos.length ? `<ul>${dados.documentos.map((item) => `<li>${escapeHtml(item.nome_arquivo || item.tipo || item.id)}</li>`).join("")}</ul>` : "<p>Nenhum documento disponível.</p>"}
-      </section>
+      ${renderSecaoDocumentos(dados.documentos, {
+        podeEnviar: podeEnviarDocumento,
+        podeAvaliar: podeAvaliarDocumento,
+      })}
 
       <section class="card">
         <h2>Horas registradas</h2>
@@ -269,6 +290,12 @@ export async function renderDetalhe(
       </section>
     `;
 
+    conectarEventosDocumentos(container, {
+      solicitacaoId: sol.id,
+      onUpdated: carregarERenderizar,
+      mostrarAlerta,
+      limparAlerta,
+    });
     container.querySelector("#btn-voltar-painel").addEventListener("click", () => navegarPara("painel"));
     container.querySelector("#btn-editar-solicitacao")?.addEventListener("click", () =>
       navegarPara("solicitacao", { solicitacaoId: sol.id })

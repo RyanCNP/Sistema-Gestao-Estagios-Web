@@ -18,34 +18,56 @@ function getToken() {
   }
 }
 
-export async function apiRequest(path, options = {}) {
-  const token = getToken();
+function createRequestHeaders(options) {
   const headers = new Headers(options.headers || {});
-  if (options.body !== undefined && !headers.has("Content-Type")) {
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (
+    options.body !== undefined &&
+    !isFormData &&
+    !headers.has("Content-Type")
+  ) {
     headers.set("Content-Type", "application/json");
   }
+  const token = getToken();
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
+  return headers;
+}
 
+async function requestApi(path, options) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
-    headers,
+    headers: createRequestHeaders(options),
   });
+
+  if (response.ok) return response;
 
   const contentType = response.headers.get("content-type") || "";
   const data = contentType.includes("application/json")
     ? await response.json().catch(() => null)
     : null;
 
-  if (!response.ok) {
-    if (response.status === 401) {
-      sessionStorage.removeItem("estagios_session_v1");
-      window.location.hash = "#/login";
-    }
-    const mensagem = data?.message || data?.mensagem || `Erro da API (${response.status}).`;
-    throw new ApiRequestError(mensagem, response.status, data);
+  if (response.status === 401) {
+    sessionStorage.removeItem("estagios_session_v1");
+    window.location.hash = "#/login";
   }
 
-  return data;
+  const mensagem =
+    data?.message || data?.mensagem || `Erro da API (${response.status}).`;
+  throw new ApiRequestError(mensagem, response.status, data);
+}
+
+export async function apiRequest(path, options = {}) {
+  const response = await requestApi(path, options);
+  const contentType = response.headers.get("content-type") || "";
+  return contentType.includes("application/json")
+    ? response.json().catch(() => null)
+    : null;
+}
+
+export async function apiRequestBlob(path, options = {}) {
+  const response = await requestApi(path, options);
+  return response.blob();
 }

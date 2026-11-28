@@ -47,6 +47,7 @@ scripts/
     api-client.js
     api-admin.js
     api-cadastros.js
+    api-documentos.js
     api-notificacoes.js
     api-solicitacao.js
     api-workflow.js
@@ -62,6 +63,7 @@ screens/
   admin-catalogos.js
   admin-contas.js
   detalhe.js
+  documentos.js
   login.js
   notificacoes.js
   painel.js
@@ -115,6 +117,16 @@ Esses controles melhoram a navegação, mas não são uma barreira de segurança
 a API continua responsável por autenticação, autorização, propriedade dos
 dados e validação das transições.
 
+## Documentos
+
+O Aluno pode anexar PDFs de até 10 MiB no rascunho ou ao corrigir uma
+solicitação. A Secretaria registra a conferência manual durante a etapa
+documental; o front exibe os resultados e o histórico, além de permitir baixar
+arquivos conforme as permissões da API. Se uma nova versão for enviada após
+ajuste acadêmico, o fluxo a encaminha novamente à Secretaria antes da análise.
+A aplicação não valida conteúdo ou assinaturas automaticamente. Consulte o
+README da API para os endpoints, armazenamento privado e migration necessária.
+
 ## Notificações
 
 O sino do cabeçalho mostra notificações persistidas do usuário autenticado. O
@@ -136,8 +148,6 @@ navegador nem a validação integrada com a API.
 
 ## Limitações do protótipo
 
-O front depende dos recursos disponíveis na API. A validação de conteúdo dos
-documentos continua sendo responsabilidade dos atores do workflow; o envio de
-arquivos e etapas finais ainda não estão disponíveis enquanto a API não as
-implementar. A ciência da Direção é demonstrativa e não substitui assinatura
-oficial ou trâmite pelo SEI.
+O front depende dos recursos disponíveis na API. As etapas de avaliação final
+e encerramento documental ainda não estão disponíveis. A ciência da Direção é
+demonstrativa e não substitui assinatura oficial ou trâmite pelo SEI.

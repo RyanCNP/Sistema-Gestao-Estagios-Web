@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { documentosAguardamConferencia } from "../screens/documentos.js";
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -36,4 +37,29 @@ test("frontend modules resolve their imports", async () => {
   for (const modulePath of modulePaths) {
     await import(pathToFileURL(modulePath).href);
   }
+});
+
+test("a nova versão de um tipo de documento exige nova conferência", () => {
+  const documents = [
+    {
+      tipo: "PAE",
+      avaliacoes: [
+        { resultado: "APROVADO", perfil_avaliador: "SECRETARIA" },
+      ],
+    },
+    { tipo: "PAE", avaliacoes: [] },
+  ];
+
+  assert.equal(documentosAguardamConferencia(documents), true);
+  assert.equal(
+    documentosAguardamConferencia([
+      {
+        tipo: "PAE",
+        avaliacoes: [
+          { resultado: "APROVADO", perfil_avaliador: "SECRETARIA" },
+        ],
+      },
+    ]),
+    false
+  );
 });
