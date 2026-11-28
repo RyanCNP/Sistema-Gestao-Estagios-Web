@@ -9,7 +9,6 @@
  * @property {string|null} enviada_em
  *
  * @typedef {Object} CriarSolicitacaoPayload
- * @property {number} aluno_id
  * @property {import("./domain.interface.js").ModalidadeEstagio} modalidade
  * @property {number|null} concedente_id
  *

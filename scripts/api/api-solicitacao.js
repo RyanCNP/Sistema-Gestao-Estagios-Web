@@ -142,7 +142,6 @@ export async function salvarSolicitacao(payload, usuario, { enviar = false } = {
       const alunoId = requireInteger(obterAlunoId(usuario), "Aluno", { positive: true });
       /** @type {import("../interfaces/solicitacao.interface.js").CriarSolicitacaoPayload} */
       const body = {
-        aluno_id: alunoId,
         modalidade: requireEnum(
           payload.modalidade,
           ["ESTAGIO_REGULAR", "EQUIVALENCIA", "EQUIPARACAO"],
