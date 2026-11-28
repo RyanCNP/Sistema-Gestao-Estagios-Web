@@ -6,6 +6,9 @@
 }
 
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
   background-color: var(--header-bg);
   color: var(--header-text);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
