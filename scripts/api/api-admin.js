@@ -1,142 +1,152 @@
-import { PERFIS, PERFIL_LABELS, USUARIOS_DEMO } from "../auth.js";
-import { CURSOS_DEMO } from "./api-seed.js";
+import { apiRequest } from "./api-client.js";
+import {
+  requireBoolean,
+  requireEnum,
+  requireInteger,
+  requireText,
+} from "../service/api-payload.service.js";
 
-const CONTAS_KEY = "estagios_demo_contas_v1";
-const CURSOS_KEY = "estagios_demo_cursos_v1";
-
-function carregarContas() {
+export async function listarContas(usuario) {
   try {
-    const raw = localStorage.getItem(CONTAS_KEY);
-    if (!raw) {
-      localStorage.setItem(CONTAS_KEY, JSON.stringify(USUARIOS_DEMO));
-      return [...USUARIOS_DEMO];
+    if (usuario.perfil === "ADMIN") {
+      return { ok: true, contas: await apiRequest("/usuarios") };
     }
-    return JSON.parse(raw);
-  } catch {
-    return [...USUARIOS_DEMO];
+    if (usuario.perfil === "SECRETARIA") {
+      return { ok: true, contas: await apiRequest("/alunos") };
+    }
+    return { ok: false, mensagem: "Acesso negado." };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
   }
 }
 
-function persistirContas(lista) {
-  localStorage.setItem(CONTAS_KEY, JSON.stringify(lista));
-}
-
-function carregarCursosConfig() {
+export async function criarConta(usuario, dados) {
   try {
-    const raw = localStorage.getItem(CURSOS_KEY);
-    if (!raw) {
-      localStorage.setItem(CURSOS_KEY, JSON.stringify(CURSOS_DEMO));
-      return [...CURSOS_DEMO];
+    if (usuario.perfil !== "ADMIN") {
+      return { ok: false, mensagem: "Acesso negado." };
     }
-    return JSON.parse(raw);
-  } catch {
-    return [...CURSOS_DEMO];
+
+    /** @type {import("../interfaces/usuario.interface.js").CriarUsuarioPayload} */
+    const payload = {
+      nome: requireText(dados.nome, "Nome", { maxLength: 255 }),
+      email: requireText(dados.email, "E-mail", { maxLength: 254 }).toLowerCase(),
+      password: requireText(dados.password, "Senha", { minLength: 8 }),
+      perfil: requireEnum(
+        dados.perfil,
+        ["ALUNO", "SECRETARIA", "PROFESSOR", "COORDENACAO", "DIRECAO", "ADMIN"],
+        "Perfil"
+      ),
+      ativo: true,
+    };
+    const conta = await apiRequest("/usuarios", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return { ok: true, conta };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
   }
 }
 
-function persistirCursosConfig(lista) {
-  localStorage.setItem(CURSOS_KEY, JSON.stringify(lista));
+export async function criarCadastroAluno(usuario, dados) {
+  if (usuario.perfil !== "SECRETARIA") {
+    return { ok: false, mensagem: "Apenas a Secretaria pode cadastrar dados acadêmicos do aluno." };
+  }
+
+  try {
+    const cursos = await apiRequest("/cursos");
+    const curso = cursos.find(
+      (item) => item.id === requireInteger(dados.cursoId, "Curso", { positive: true })
+    );
+    if (!curso) return { ok: false, mensagem: "Curso não encontrado." };
+
+    /** @type {import("../interfaces/aluno.interface.js").CriarAlunoPayload} */
+    const payload = {
+      usuario_id: requireInteger(dados.usuarioId, "Usuário", { positive: true }),
+      matricula: requireText(dados.matricula, "Matrícula", { maxLength: 50 }),
+      curso_id: requireInteger(curso.id, "Curso", { positive: true }),
+      situacao_matricula: requireEnum(
+        dados.situacaoMatricula || "REGULAR",
+        ["REGULAR", "IRREGULAR"],
+        "Situação da matrícula"
+      ),
+    };
+
+    const aluno = await apiRequest("/alunos", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return { ok: true, aluno };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
+  }
 }
 
-function podeGerenciarCadastros(usuario) {
-  return Boolean(usuario && [PERFIS.SECRETARIA, PERFIS.ADMIN].includes(usuario.perfil));
-}
-
-export async function listarContasDemo(usuario) {
-  if (!podeGerenciarCadastros(usuario)) {
-    return { ok: false, mensagem: "Acesso negado para gerenciar contas." };
-  }
-  return { ok: true, contas: carregarContas() };
-}
-
-export async function criarContaDemo(usuario, dados) {
-  if (!podeGerenciarCadastros(usuario)) {
-    return { ok: false, mensagem: "Acesso negado: apenas Secretaria ou Administrador técnico podem cadastrar contas." };
-  }
-
-  const nome = String(dados.nome || "").trim();
-  const email = String(dados.email || "").trim().toLowerCase();
-  const perfil = dados.perfil || PERFIS.ALUNO;
-  const matricula = String(dados.matricula || "").trim();
-  const curso = String(dados.curso || "").trim();
-  const situacaoMatricula = dados.situacaoMatricula === "IRREGULAR" ? "IRREGULAR" : "REGULAR";
-
-  if (!nome || !email || !PERFIL_LABELS[perfil]) {
-    return { ok: false, mensagem: "Informe nome, e-mail válido e perfil." };
-  }
-
-  if (perfil === PERFIS.ALUNO && !matricula) {
-    return { ok: false, mensagem: "Informe a matrícula fictícia para o perfil Aluno." };
-  }
-
-  const contas = carregarContas();
-  if (contas.some((c) => c.email.toLowerCase() === email)) {
-    return { ok: false, mensagem: "Já existe uma conta cadastrada com este e-mail." };
-  }
-
-  const novaConta = {
-    id: `usr-demo-${Date.now()}`,
-    nome: nome.includes("(Exemplo)") ? nome : `${nome} (Exemplo)`,
-    email,
-    perfil,
-    ...(perfil === PERFIS.ALUNO
-      ? {
-          matricula,
-          curso: curso || "Desenvolvimento de Software Multiplataforma",
-          situacaoMatricula,
-        }
-      : {}),
-  };
-
-  contas.push(novaConta);
-  persistirContas(contas);
-  return { ok: true, conta: novaConta };
-}
-
-export async function alternarSituacaoMatriculaDemo(usuario, contaId) {
-  if (!podeGerenciarCadastros(usuario)) {
-    return { ok: false, mensagem: "Acesso negado para alterar situação de matrícula." };
-  }
-
-  const contas = carregarContas();
-  const idx = contas.findIndex((c) => c.id === contaId);
-  if (idx < 0) {
-    return { ok: false, mensagem: "Conta não encontrada." };
-  }
-
-  const atual = contas[idx];
-  if (atual.perfil !== PERFIS.ALUNO) {
-    return { ok: false, mensagem: "Apenas contas de aluno possuem situação de matrícula." };
-  }
-
-  const novaSituacao = atual.situacaoMatricula === "REGULAR" ? "IRREGULAR" : "REGULAR";
-  contas[idx] = { ...atual, situacaoMatricula: novaSituacao };
-  persistirContas(contas);
-  return { ok: true, conta: contas[idx] };
-}
-
-export async function listarCursosParametros(usuario) {
-  if (!podeGerenciarCadastros(usuario)) {
+export async function atualizarConta(usuario, id, dados) {
+  if (usuario.perfil !== "ADMIN") {
     return { ok: false, mensagem: "Acesso negado." };
   }
-  return { ok: true, cursos: carregarCursosConfig() };
+
+  try {
+    const payload = {};
+    if (dados.nome !== undefined) {
+      payload.nome = requireText(dados.nome, "Nome", { maxLength: 255 });
+    }
+    if (dados.email !== undefined) {
+      payload.email = requireText(dados.email, "E-mail", { maxLength: 254 }).toLowerCase();
+    }
+    if (dados.perfil !== undefined) {
+      payload.perfil = requireEnum(
+        dados.perfil,
+        ["ALUNO", "SECRETARIA", "PROFESSOR", "COORDENACAO", "DIRECAO", "ADMIN"],
+        "Perfil"
+      );
+    }
+    if (dados.ativo !== undefined) {
+      payload.ativo = requireBoolean(dados.ativo, "Ativo");
+    }
+    if (dados.password) {
+      payload.password = requireText(dados.password, "Senha", { minLength: 8 });
+    }
+    if (Object.keys(payload).length === 0) {
+      return { ok: false, mensagem: "Informe ao menos um campo para atualizar." };
+    }
+
+    const conta = await apiRequest(`/usuarios/${requireInteger(id, "Usuário", { positive: true })}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    return { ok: true, conta };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
+  }
 }
 
-export async function atualizarParametroCursoDemo(usuario, cursoId, permiteEquiparacao) {
-  if (!podeGerenciarCadastros(usuario)) {
-    return { ok: false, mensagem: "Acesso negado para alterar parâmetros de curso." };
+export async function alternarSituacaoMatricula(usuario, contaId) {
+  if (usuario.perfil !== "SECRETARIA") {
+    return { ok: false, mensagem: "Apenas a Secretaria pode alterar matrícula." };
   }
 
-  const cursos = carregarCursosConfig();
-  const idx = cursos.findIndex((c) => c.id === cursoId);
-  if (idx < 0) {
-    return { ok: false, mensagem: "Curso não encontrado." };
-  }
+  try {
+    const alunoId = requireInteger(contaId, "Aluno", { positive: true });
+    const alunos = await apiRequest("/alunos");
+    const aluno = alunos.find((item) => item.id === alunoId);
+    if (!aluno) return { ok: false, mensagem: "Aluno não encontrado." };
 
-  cursos[idx] = {
-    ...cursos[idx],
-    permiteEquiparacao: Boolean(permiteEquiparacao),
-  };
-  persistirCursosConfig(cursos);
-  return { ok: true, curso: cursos[idx] };
+    const situacaoMatricula = requireEnum(
+      aluno.situacao_matricula === "REGULAR" ? "IRREGULAR" : "REGULAR",
+      ["REGULAR", "IRREGULAR"],
+      "Situação da matrícula"
+    );
+    const atualizada = await apiRequest(`/alunos/${alunoId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        situacao_matricula: situacaoMatricula,
+      }),
+    });
+    return { ok: true, conta: atualizada };
+  } catch (erro) {
+    return { ok: false, mensagem: erro.message };
+  }
 }
+

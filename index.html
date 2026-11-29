@@ -16,7 +16,7 @@
     <div class="container header-content">
       <div class="brand">
         <strong>Gestão de Estágios</strong>
-        <span class="badge-demo">Demo</span>
+        <span class="badge-demo">API</span>
       </div>
 
       <nav id="main-nav" class="main-nav" aria-label="Navegação principal">
@@ -32,10 +32,20 @@
       </nav>
 
       <div class="user-session">
-        <span id="session-notif" class="nav-icon" aria-label="Avisos do fluxo" title="Avisos do fluxo">
-          🔔
-        </span>
-        <span id="session-user-greeting">Olá, Usuário</span>
+        <details id="session-notifications" class="notification-menu">
+          <summary class="notification-toggle" aria-label="Notificações" title="Notificações">
+            <span aria-hidden="true">🔔</span>
+            <span id="notification-count" class="notification-count" hidden></span>
+          </summary>
+          <section class="notification-panel" aria-label="Lista de notificações">
+            <h2>Notificações</h2>
+            <ul id="notification-list" class="notification-list"></ul>
+          </section>
+        </details>
+        <div class="user-info">
+          <span id="session-user-greeting">Olá, Usuário</span>
+          <span id="session-user-role" class="role-tag"></span>
+        </div>
         <span id="session-user-avatar" class="user-avatar" aria-hidden="true">U</span>
         <button type="button" id="btn-logout" class="btn btn-outline">
           Sair

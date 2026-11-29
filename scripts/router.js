@@ -4,9 +4,13 @@ import {
   logout,
   PERFIL_LABELS,
   temPerfil,
-} from "../scripts/auth.js";
+} from "./service/auth.service.js";
 
 import { limparAlerta, mostrarAlerta } from "./utils.js";
+import {
+  iniciarNotificacoes,
+  pararNotificacoes,
+} from "./service/notificacao.service.js";
 
 import { renderLogin } from "../screens/login.js";
 import { renderPainel } from "../screens/painel.js";
@@ -32,7 +36,13 @@ const ROTAS = Object.freeze({
   },
   detalhe: {
     publica: false,
-    perfis: [],
+    perfis: [
+      "ALUNO",
+      "SECRETARIA",
+      "PROFESSOR",
+      "COORDENACAO",
+      "DIRECAO",
+    ],
     render: renderDetalhe,
   },
   admin: {
@@ -44,7 +54,8 @@ const ROTAS = Object.freeze({
 
 function atualizarCabecalho(rotaAtual) {
   const header = document.getElementById("app-header");
-  const nameEl = document.getElementById("session-user-name");
+  const greetingEl = document.getElementById("session-user-greeting");
+  const avatarEl = document.getElementById("session-user-avatar");
   const roleEl = document.getElementById("session-user-role");
   const navButtons = document.querySelectorAll("#main-nav .nav-btn");
 
@@ -55,7 +66,15 @@ function atualizarCabecalho(rotaAtual) {
   }
 
   if (header) header.hidden = false;
-  if (nameEl) nameEl.textContent = sessao.usuario.nome;
+  const nomeUsuario =
+    typeof sessao.usuario.nome === "string" ? sessao.usuario.nome.trim() : "";
+  if (greetingEl) {
+    greetingEl.textContent = `Olá, ${nomeUsuario || "Usuário"}`;
+    greetingEl.title = nomeUsuario;
+  }
+  if (avatarEl) {
+    avatarEl.textContent = nomeUsuario.charAt(0).toUpperCase() || "U";
+  }
   if (roleEl) {
     roleEl.textContent = PERFIL_LABELS[sessao.usuario.perfil] || sessao.usuario.perfil;
   }
@@ -83,10 +102,13 @@ export async function navegarPara(nomeRota, params = {}) {
   limparAlerta();
 
   if (!isAutenticado()) {
+    pararNotificacoes();
     atualizarCabecalho("login");
     window.location.hash = "#/login";
     await ROTAS.login.render(appEl, {
       onLoginSuccess: () => navegarPara("painel"),
+      mostrarAlerta,
+      limparAlerta,
     });
     appEl.focus();
     return;
@@ -101,11 +123,20 @@ export async function navegarPara(nomeRota, params = {}) {
   }
 
   atualizarCabecalho(alvo);
+  const sessao = getSessao();
+  void iniciarNotificacoes({
+    token: sessao.token,
+    navegarPara,
+    mostrarAlerta,
+  }).catch((error) => {
+    console.error("Falha ao carregar notificações", error);
+    mostrarAlerta(`Não foi possível carregar as notificações: ${error.message}`, "warning");
+  });
   window.location.hash = `#/${alvo}`;
 
   await configRota.render(appEl, {
     params,
-    sessao: getSessao(),
+    sessao,
     navegarPara,
     mostrarAlerta,
     limparAlerta,
@@ -131,6 +162,7 @@ function inicializarEventosGlobais() {
   const btnLogout = document.getElementById("btn-logout");
   if (btnLogout) {
     btnLogout.addEventListener("click", () => {
+      pararNotificacoes();
       logout();
       navegarPara("login");
       mostrarAlerta("Sessão encerrada.", "success");

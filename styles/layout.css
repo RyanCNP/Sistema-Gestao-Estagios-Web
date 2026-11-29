@@ -6,6 +6,9 @@
 }
 
 .app-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
   background-color: var(--header-bg);
   color: var(--header-text);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
@@ -41,9 +44,25 @@
 }
 
 .user-info {
+  min-width: 0;
+  max-width: 240px;
   display: flex;
   flex-direction: column;
   text-align: right;
+}
+
+.user-info > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-info .role-tag {
+  align-self: flex-end;
+}
+
+.user-avatar {
+  flex: 0 0 auto;
 }
 
 .app-main {
@@ -71,5 +90,9 @@
 
   .user-info {
     text-align: left;
+  }
+
+  .user-info .role-tag {
+    align-self: flex-start;
   }
 }

@@ -4,6 +4,8 @@ const STATUS_LABELS = Object.freeze({
   EM_CONFERENCIA: "Em conferência",
   AGUARDANDO_CORRECAO: "Aguardando correção",
   EM_ANALISE_ACADEMICA: "Em análise acadêmica",
+  EM_ANALISE_PROFESSOR: "Em análise do Professor",
+  EM_ANALISE_COORDENACAO: "Em análise da Coordenação",
   AGUARDANDO_ASSINATURA: "Aguardando assinatura",
   FORMALIZADO: "Formalizado",
   EM_EXECUCAO: "Em execução",
@@ -46,6 +48,23 @@ export function limparAlerta() {
 
 export function formatarStatus(status) {
   return STATUS_LABELS[status] || status || "—";
+}
+
+export function formatarData(isoString) {
+  if (!isoString) return "—";
+  const correspondencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoString);
+  if (!correspondencia) return isoString;
+
+  const [, ano, mes, dia] = correspondencia;
+  const data = new Date(`${isoString}T00:00:00.000Z`);
+  if (
+    Number.isNaN(data.getTime()) ||
+    data.toISOString().slice(0, 10) !== isoString
+  ) {
+    return isoString;
+  }
+
+  return `${dia}/${mes}/${ano}`;
 }
 
 export function formatarDataHora(isoString) {
