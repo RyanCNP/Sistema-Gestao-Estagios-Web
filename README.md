@@ -6,8 +6,9 @@ servida como conteúdo estático; não há etapa de compilação nem framework d
 
 ## Requisitos
 
-- Node.js e npm.
-- A [API](https://github.com/RyanCNP/Sistema-Gestao-Estagios-API#readme)
+* Node.js e npm.
+
+* A [API](https://github.com/RyanCNP/Sistema-Gestao-Estagios-API#readme)
   configurada e em execução.
 
 ## Execução local
@@ -21,8 +22,10 @@ servida como conteúdo estático; não há etapa de compilação nem framework d
 2. Confira o endereço principal da API em
    `scripts/service/enviroment.service.js`. O valor padrão é
    `http://localhost:3000`.
+
 3. Na API, inclua a origem do front em `WEB_ORIGINS`. Com os comandos abaixo,
    o endereço é `http://localhost:4200`.
+
 4. Inicie o front:
 
    ```powershell
@@ -82,18 +85,23 @@ styles/
   layout.css
 ```
 
-- `scripts/api/` contém módulos de integração separados por recurso. Cada tela
+* `scripts/api/` contém módulos de integração separados por recurso. Cada tela
   importa somente as operações de que precisa; `api-client.js` centraliza
   transporte HTTP, token e erros, não os endpoints.
-- `scripts/service/` reúne autenticação e sessão, configuração da API,
+
+* `scripts/service/` reúne autenticação e sessão, configuração da API,
   validação de payloads e coordenação das notificações.
-- `scripts/interfaces/` descreve contratos com JSDoc para dados enviados e
+
+* `scripts/interfaces/` descreve contratos com JSDoc para dados enviados e
   recebidos pela API.
-- `screens/` contém uma tela por fluxo. As telas administrativas e de
+
+* `screens/` contém uma tela por fluxo. As telas administrativas e de
   notificações têm módulos próprios para manter as responsabilidades menores.
-- `scripts/router.js` controla navegação, acesso visual por perfil e renderização
+
+* `scripts/router.js` controla navegação, acesso visual por perfil e renderização
   das telas; `scripts/utils.js` reúne utilitários compartilhados.
-- `styles/` separa estilos base, layout e componentes.
+
+* `styles/` separa estilos base, layout e componentes.
 
 ### Fluxo de integração
 
@@ -129,6 +137,83 @@ O front apresenta as ações disponíveis para cada perfil:
 Esses controles melhoram a navegação, mas não são uma barreira de segurança:
 a API continua responsável por autenticação, autorização, propriedade dos
 dados e validação das transições.
+
+### Relacionamento e cooperação entre perfis
+
+Os seis perfis do sistema operam de forma encadeada sobre a solicitação (`solicitacoes`), separando responsabilidades administrativas, acadêmicas e institucionais:
+
+```mermaid
+flowchart TD
+    Admin[Administrador Técnico] -->|1. Cria conta de acesso| User[(Conta de Usuário)]
+    Sec[Secretaria / Setor de Estágios] -->|2. Vincula matrícula e curso| Aluno[Aluno]
+    Sec -.->|Mantém catálogos| Cat[(Cursos e Concedentes)]
+    Coord[Coordenação de Curso] -.->|Configura equiparação no PPC| Cat
+
+    Aluno -->|3. Abre rascunho, preenche plano e anexa PDFs| Sol[(Solicitação / Dossiê)]
+    Sol -->|4. Conferência documental e seguro| Sec
+    Sec -->|Devolve ajuste| Aluno
+    Sec -->|5. Encaminha com protocolo| Prof[Professor Responsável]
+    Prof -->|6. Parecer técnico| Coord
+    Prof -->|Solicita ajuste| Aluno
+    Coord -->|7. Decisão acadêmica| Dir[Direção da Unidade]
+    Coord -->|Devolve / Indefere / Conclui Equivalência| Sol
+    Dir -->|8. Ciência simulada| Sec
+    Sec -->|9. Libera execução| Aluno
+    Aluno -->|10. Registra horas e relatórios parcial/final| Prof
+    Prof -->|11. Avalia relatórios| Sec
+    Sec -->|12. Encerra processo| Sol
+```
+
+* **Administrador Técnico ↔ Secretaria ↔ Aluno:** O Administrador cria as credenciais de acesso (`/usuarios`), enquanto a Secretaria vincula o `usuario_id` ao cadastro acadêmico (`/alunos`, matrícula, curso e situação regular/irregular) que habilita o Aluno a abrir processos.
+
+* **Secretaria ↔ Coordenação (Catálogos):** Ambas podem manter cursos e parâmetros de carga horária/equiparação no PPC; a Secretaria também gerencia concedentes e convênios declarados.
+
+* **Aluno ↔ Secretaria (Instrução e Conferência):** O Aluno cria a solicitação, preenche o plano de atividades e anexa PDFs (TCE, PAE ou comprovantes). A Secretaria confere os documentos, valida o seguro contra acidentes e gera o protocolo interno (`EST-AAAA-NNNNNN`), podendo devolver o dossiê ao Aluno (`AGUARDANDO_CORRECAO`) caso haja pendência.
+
+* **Professor ↔ Coordenação ↔ Direção (Análise e Formalização):** O Professor avalia a compatibilidade técnica do plano e emite parecer; a Coordenação emite a decisão acadêmica (deferimento, deferimento parcial com horas reconhecidas, ajuste ou indeferimento). No estágio regular, o processo segue para a Direção registrar a ciência simulada (`FORMALIZADO`).
+
+* **Aluno ↔ Professor ↔ Secretaria (Execução e Encerramento):** Após a Secretaria iniciar a execução (`EM_EXECUCAO`), o Aluno lança horas e envia os relatórios parcial (obrigatório antes do final para estágios regulares $\ge 240\text{h}$) e final. O Professor avalia os relatórios e, após a aprovação do relatório final, a Secretaria conclui o processo (`CONCLUIDO`).
+
+### Fluxo de estados do processo (Workflow na interface)
+
+A tela de **Dossiê** (`screens/detalhe.js`) adapta dinamicamente os formulários e botões de transição conforme o perfil autenticado e o status atual do processo:
+
+```mermaid
+stateDiagram-v2
+    [*] --> RASCUNHO : Aluno salva solicitação e plano
+    RASCUNHO --> ENVIADO : Aluno anexa PDFs e envia
+
+    ENVIADO --> EM_CONFERENCIA : Secretaria inicia conferência
+    EM_CONFERENCIA --> AGUARDANDO_CORRECAO : Secretaria solicita ajuste documental
+    AGUARDANDO_CORRECAO --> ENVIADO : Aluno corrige e reenvia
+    AGUARDANDO_CORRECAO --> EM_CONFERENCIA : Aluno anexa nova versão após ajuste acadêmico
+
+    EM_CONFERENCIA --> EM_ANALISE_PROFESSOR : Secretaria aprova docs, confirma seguro e gera protocolo
+    EM_ANALISE_PROFESSOR --> AGUARDANDO_CORRECAO : Professor solicita ajuste
+    EM_ANALISE_PROFESSOR --> INDEFERIDO : Professor indefere
+    EM_ANALISE_PROFESSOR --> EM_ANALISE_COORDENACAO : Professor emite parecer favorável
+
+    EM_ANALISE_COORDENACAO --> AGUARDANDO_CORRECAO : Coordenação solicita ajuste
+    EM_ANALISE_COORDENACAO --> INDEFERIDO : Coordenação indefere
+    EM_ANALISE_COORDENACAO --> CONCLUIDO : Coordenação defere (Equivalência / Equiparação)
+    EM_ANALISE_COORDENACAO --> PARCIAL : Coordenação defere parcialmente (com horas reconhecidas)
+    EM_ANALISE_COORDENACAO --> AGUARDANDO_ASSINATURA : Coordenação defere (Estágio Regular)
+
+    AGUARDANDO_ASSINATURA --> FORMALIZADO : Direção registra ciência simulada
+    FORMALIZADO --> EM_EXECUCAO : Secretaria inicia acompanhamento
+
+    EM_EXECUCAO --> AGUARDANDO_CORRECAO : Professor solicita ajuste no relatório parcial
+    AGUARDANDO_CORRECAO --> EM_EXECUCAO : Aluno reenvia relatório parcial corrigido
+    EM_EXECUCAO --> EM_AVALIACAO_FINAL : Aluno envia relatório final
+
+    EM_AVALIACAO_FINAL --> AGUARDANDO_CORRECAO : Professor solicita ajuste no relatório final
+    AGUARDANDO_CORRECAO --> EM_AVALIACAO_FINAL : Aluno reenvia relatório final corrigido
+    EM_AVALIACAO_FINAL --> CONCLUIDO : Secretaria encerra após aprovação do relatório final
+
+    CONCLUIDO --> [*]
+    PARCIAL --> [*]
+    INDEFERIDO --> [*]
+```
 
 ## Documentos
 
@@ -170,12 +255,26 @@ npm test
 Esse teste é um smoke test de módulos; ele não substitui testes de interface no
 navegador nem a validação integrada com a API.
 
-## Limitações do protótipo
+## Limitações do protótipo e melhorias previstas
 
 O sistema usa protocolo interno e decisões/documentos com conferência humana.
 A ciência da Direção é demonstrativa e não substitui assinatura oficial,
 trâmite pelo SEI ou integração institucional. Exportações e indicadores
 analíticos permanecem fora do escopo obrigatório deste MVP.
+
+### Melhorias previstas
+
+* **Responsividade e usabilidade da janela de notificações (`index.html`, `styles/components.css`, `styles/layout.css` e `screens/notificacoes.js`):**
+  * Atualmente, o painel suspenso `.notification-panel` dentro de `#session-notifications` utiliza posicionamento absoluto ancorado à direita (`position: absolute; top: calc(100% + 8px); right: 0; width: min(360px, calc(100vw - 32px)); max-height: 420px;`), sem regra de adaptação específica no *breakpoint* `@media (max-width: 640px)` (quando `.header-content` quebra em coluna e `.user-session` redistribui os elementos) nem ajuste para viewports de altura reduzida.
+  * **Evolução prevista:** Adaptar o comportamento do painel em telas estreitas (por exemplo, posicionamento fixo centralizado ou largura total com margem segura e `max-height` relativo a `dvh`) e adicionar ações em lote em `screens/notificacoes.js` / `scripts/api/api-notificacoes.js`, como marcar todas as notificações como lidas.
+
+* **Criação, anexos e envio direto da solicitação (`screens/solicitacao.js`, `screens/detalhe.js` e `screens/documentos.js`):**
+  * No fluxo atual, o formulário em `screens/solicitacao.js` executa apenas `salvarSolicitacao` (`POST /solicitacoes` ou `PATCH /solicitacoes/:id`) e `salvarPlanoAtividade` (`POST /planos-atividade` ou `PATCH /planos-atividade/:id`), mantendo o processo em `RASCUNHO` e redirecionando para `screens/detalhe.js`. O envio de PDFs (`enviarDocumento` em `screens/documentos.js`) e a transição para `ENVIADO` (`executarAcaoWorkflow` em `screens/detalhe.js`) ficam isolados na tela de Dossiê.
+  * **Evolução prevista:** Incorporar o upload dos documentos iniciais obrigatórios (como TCE e PAE no estágio regular, ou comprovantes nas demais modalidades) diretamente na tela de abertura/edição (`screens/solicitacao.js`) e oferecer o botão **"Salvar e enviar solicitação"** ao lado de **"Salvar rascunho"**, encadeando o cadastro, os anexos e a transição `RASCUNHO → ENVIADO` em uma única operação quando os requisitos mínimos estiverem preenchidos.
+
+* **Cobertura e sincronização de notificações por etapa e acompanhamento (`scripts/service/notificacao.service.js`, `screens/detalhe.js`, `scripts/api/api-workflow.js` e `scripts/api/api-documentos.js`):**
+  * No front-end, `notificacao.service.js` consome `GET /notificacoes` e escuta o evento Socket.IO `notificacao:nova`, refletindo apenas os eventos disparados pela API. Algumas ações intermediárias do ciclo (como envio de novos documentos, avaliações individuais de TCE/PAE, confirmação de seguro, lançamentos de horas em `registrarHorasERelatorio` e avaliações de relatórios parciais/finais) podem não gerar notificações específicas para todos os perfis interessados conforme o status atual do processo.
+  * **Evolução prevista:** Revisar os gatilhos de notificação na API para cobrir de forma consistente todas as transições, conferências documentais, pareceres, avaliações de relatórios e registros de acompanhamento, além de sincronizar automaticamente a visualização do dossiê (`screens/detalhe.js`) caso o usuário já esteja com o processo aberto ao receber um evento via Socket.IO.
 
 ## Evidências de interface (telas do sistema)
 
@@ -192,8 +291,10 @@ As capturas de tela abaixo demonstram a navegação e os principais fluxos da ap
 
 * **Painel do Aluno (Minhas Solicitações de Estágio)**
   ![Painel do Aluno](./docs/screen-prints/screen-aluno-painel.png)
+
 * **Formulário de Nova Solicitação de Estágio e Plano de Atividades**
   ![Nova Solicitação](./docs/screen-prints/screen-aluno-novaSolicitacao.png)
+
 * **Dossiê em Rascunho — Envio de documentos (TCE/PAE) e submissão do processo**
   ![Dossiê do Aluno](./docs/screen-prints/screen-aluno-dossieEnviarSolicitacao-anexarTCE.jpg)
 
@@ -201,28 +302,33 @@ As capturas de tela abaixo demonstram a navegação e os principais fluxos da ap
 
 * **Fila da Secretaria (Consulta e filtros por status, curso e protocolo)**
   ![Painel da Secretaria](./docs/screen-prints/screen-secretaria-painel.png)
+
 * **Dossiê recebido — Início da conferência documental**
-  ![Dossiê Secretaria](./docs/screen-prints/screen-secretaria-dossieEnviarConferencia.jpg)
+  ![Conferência Documental](./docs/screen-prints/screen-secretaria-dossieEnviarConferencia.jpg)
+
 * **Gerenciamento de Cadastros e Parâmetros (Alunos, Cursos e Concedentes)**
-  ![Gerenciar Cadastros](./docs/screen-prints/screen-secretariaAdmin-gerenciarCadastros.jpg)
+  ![Cadastros e Parâmetros](./docs/screen-prints/screen-secretariaAdmin-gerenciarCadastros.jpg)
 
 ### 4. Visão do Professor Responsável
 
 * **Painel do Professor Responsável**
   ![Painel do Professor](./docs/screen-prints/screen-professor-painel.png)
+
 * **Dossiê em Análise do Professor — Conferência dos documentos aprovados e emissão de parecer**
-  ![Dossiê Professor](./docs/screen-prints/screen-professor-dossie.jpg)
+  ![Dossiê do Professor](./docs/screen-prints/screen-professor-dossie.jpg)
 
 ### 5. Visão da Coordenação de Curso
 
 * **Painel da Coordenação de Curso**
   ![Painel da Coordenação](./docs/screen-prints/screen-coordenacao-painel.png)
+
 * **Dossiê em Análise da Coordenação — Histórico de pareceres e decisão acadêmica**
-  ![Dossiê Coordenação](./docs/screen-prints/screen-coordenacao-dossieAnalise.jpg)
+  ![Dossiê da Coordenação](./docs/screen-prints/screen-coordenacao-dossieAnalise.jpg)
 
 ### 6. Visão da Direção da Unidade
 
 * **Painel da Direção da Unidade (Fila de dossiês aguardando formalização)**
   ![Painel da Direção](./docs/screen-prints/screen-direcao-painel.png)
+
 * **Dossiê Aguardando Assinatura — Registro de ciência institucional simulada**
-  ![Dossiê Direção](./docs/screen-prints/screen-direcao-dossieAssinatura.jpg)
+  ![Dossiê da Direção](./docs/screen-prints/screen-direcao-dossieAssinatura.jpg)
