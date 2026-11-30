@@ -97,10 +97,15 @@ styles/
 
 ### Fluxo de integração
 
-```text
-index.html → scripts/router.js → screens/ → scripts/api/<recurso>.js
-                                      → scripts/service/
-scripts/api/<recurso>.js → scripts/api/api-client.js → API REST
+```mermaid
+flowchart LR
+    HTML[index.html] --> Router[scripts/router.js]
+    Router --> Screens[screens/*.js]
+    Screens --> Services[scripts/service/*]
+    Screens --> APIModules[scripts/api/<recurso>.js]
+    APIModules --> Client[scripts/api/api-client.js]
+    Client <-->|REST / JSON / Multipart| Backend[(API REST)]
+    Services <-->|Socket.IO / Tempo Real| Backend
 ```
 
 Para acrescentar uma chamada, use ou crie o módulo do recurso em
@@ -171,3 +176,53 @@ O sistema usa protocolo interno e decisões/documentos com conferência humana.
 A ciência da Direção é demonstrativa e não substitui assinatura oficial,
 trâmite pelo SEI ou integração institucional. Exportações e indicadores
 analíticos permanecem fora do escopo obrigatório deste MVP.
+
+## Evidências de interface (telas do sistema)
+
+As capturas de tela abaixo demonstram a navegação e os principais fluxos da aplicação web para cada perfil de acesso.
+
+> **Observação:** Subcomponentes como upload e listagem de documentos, lançamento de horas, submissão de relatórios, pareceres, ciência simulada e histórico de status são renderizados contextualmente dentro da tela unificada de **Dossiê** (`screens/detalhe.js`), variando conforme o perfil autenticado e o status atual do processo.
+
+### 1. Autenticação
+
+* **Tela de Login institucional**
+  ![Tela de Login](./docs/screen-prints/screen-login.png)
+
+### 2. Visão do Aluno
+
+* **Painel do Aluno (Minhas Solicitações de Estágio)**
+  ![Painel do Aluno](./docs/screen-prints/screen-aluno-painel.png)
+* **Formulário de Nova Solicitação de Estágio e Plano de Atividades**
+  ![Nova Solicitação](./docs/screen-prints/screen-aluno-novaSolicitacao.png)
+* **Dossiê em Rascunho — Envio de documentos (TCE/PAE) e submissão do processo**
+  ![Dossiê do Aluno](./docs/screen-prints/screen-aluno-dossieEnviarSolicitacao-anexarTCE.jpg)
+
+### 3. Visão da Secretaria / Setor de Estágios
+
+* **Fila da Secretaria (Consulta e filtros por status, curso e protocolo)**
+  ![Painel da Secretaria](./docs/screen-prints/screen-secretaria-painel.png)
+* **Dossiê recebido — Início da conferência documental**
+  ![Dossiê Secretaria](./docs/screen-prints/screen-secretaria-dossieEnviarConferencia.jpg)
+* **Gerenciamento de Cadastros e Parâmetros (Alunos, Cursos e Concedentes)**
+  ![Gerenciar Cadastros](./docs/screen-prints/screen-secretariaAdmin-gerenciarCadastros.jpg)
+
+### 4. Visão do Professor Responsável
+
+* **Painel do Professor Responsável**
+  ![Painel do Professor](./docs/screen-prints/screen-professor-painel.png)
+* **Dossiê em Análise do Professor — Conferência dos documentos aprovados e emissão de parecer**
+  ![Dossiê Professor](./docs/screen-prints/screen-professor-dossie.jpg)
+
+### 5. Visão da Coordenação de Curso
+
+* **Painel da Coordenação de Curso**
+  ![Painel da Coordenação](./docs/screen-prints/screen-coordenacao-painel.png)
+* **Dossiê em Análise da Coordenação — Histórico de pareceres e decisão acadêmica**
+  ![Dossiê Coordenação](./docs/screen-prints/screen-coordenacao-dossieAnalise.jpg)
+
+### 6. Visão da Direção da Unidade
+
+* **Painel da Direção da Unidade (Fila de dossiês aguardando formalização)**
+  ![Painel da Direção](./docs/screen-prints/screen-direcao-painel.png)
+* **Dossiê Aguardando Assinatura — Registro de ciência institucional simulada**
+  ![Dossiê Direção](./docs/screen-prints/screen-direcao-dossieAssinatura.jpg)
