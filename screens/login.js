@@ -8,7 +8,6 @@ export async function renderLogin(container, { onLoginSuccess, mostrarAlerta, li
           <h1 id="login-title">Acesso ao Sistema de Estágios</h1>
           <p>Autenticação obrigatória para acessar o ambiente demonstrativo.</p>
         </div>
-        <span class="badge-demo">API Integrada</span>
       </div>
 
       <form id="form-login" novalidate>
