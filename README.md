@@ -276,6 +276,12 @@ analíticos permanecem fora do escopo obrigatório deste MVP.
   * No front-end, `notificacao.service.js` consome `GET /notificacoes` e escuta o evento Socket.IO `notificacao:nova`, refletindo apenas os eventos disparados pela API. Algumas ações intermediárias do ciclo (como envio de novos documentos, avaliações individuais de TCE/PAE, confirmação de seguro, lançamentos de horas em `registrarHorasERelatorio` e avaliações de relatórios parciais/finais) podem não gerar notificações específicas para todos os perfis interessados conforme o status atual do processo.
   * **Evolução prevista:** Revisar os gatilhos de notificação na API para cobrir de forma consistente todas as transições, conferências documentais, pareceres, avaliações de relatórios e registros de acompanhamento, além de sincronizar automaticamente a visualização do dossiê (`screens/detalhe.js`) caso o usuário já esteja com o processo aberto ao receber um evento via Socket.IO.
 
+### Observações de comportamento da aplicação web
+
+* **Identificação do aluno na listagem e no dossiê:** No enriquecimento das solicitações (`scripts/api/api-solicitacao.js`), o nome exibido para o aluno é formatado a partir do ID (`Aluno <id>`) em vez de consultar o nome completo do usuário vinculado, enquanto o cabeçalho exibe o nome da sessão autenticada.
+* **Composição de dados e chamadas auxiliares:** Ao autenticar um perfil `ALUNO` (`scripts/service/auth.service.js`) ou listar/detalhar solicitações (`scripts/api/api-solicitacao.js`), o front consulta endpoints complementares (`/alunos/:id`, `/cursos` e `/concedentes`) para compor matrícula, curso, situação e concedente na interface.
+* **Resiliência em ações encadeadas (`screens/detalhe.js`):** Em operações que registram um recurso e em seguida disparam transição de estado (envio de relatório final, avaliação de relatório com solicitação de ajuste e registro de parecer), o front trata separadamente o sucesso do registro e o eventual bloqueio ou falha da transição de etapa, exibindo mensagens específicas ao usuário.
+
 ## Evidências de interface (telas do sistema)
 
 As capturas de tela abaixo demonstram a navegação e os principais fluxos da aplicação web para cada perfil de acesso.
@@ -296,7 +302,7 @@ As capturas de tela abaixo demonstram a navegação e os principais fluxos da ap
   ![Nova Solicitação](./docs/screen-prints/screen-aluno-novaSolicitacao.png)
 
 * **Dossiê em Rascunho — Envio de documentos (TCE/PAE) e submissão do processo**
-  ![Dossiê do Aluno](./docs/screen-prints/screen-aluno-dossieEnviarSolicitacao-anexarTCE.jpg)
+  ![Dossiê do Aluno](./docs/screen-prints/screen-aluno-dossieEnviarSolicitacao-anexarTCE.png)
 
 ### 3. Visão da Secretaria / Setor de Estágios
 
@@ -304,10 +310,10 @@ As capturas de tela abaixo demonstram a navegação e os principais fluxos da ap
   ![Painel da Secretaria](./docs/screen-prints/screen-secretaria-painel.png)
 
 * **Dossiê recebido — Início da conferência documental**
-  ![Conferência Documental](./docs/screen-prints/screen-secretaria-dossieEnviarConferencia.jpg)
+  ![Conferência Documental](./docs/screen-prints/screen-secretaria-dossieEnviarConferencia.png)
 
 * **Gerenciamento de Cadastros e Parâmetros (Alunos, Cursos e Concedentes)**
-  ![Cadastros e Parâmetros](./docs/screen-prints/screen-secretariaAdmin-gerenciarCadastros.jpg)
+  ![Cadastros e Parâmetros](./docs/screen-prints/screen-secretariaAdmin-gerenciarCadastros.png)
 
 ### 4. Visão do Professor Responsável
 
@@ -315,7 +321,7 @@ As capturas de tela abaixo demonstram a navegação e os principais fluxos da ap
   ![Painel do Professor](./docs/screen-prints/screen-professor-painel.png)
 
 * **Dossiê em Análise do Professor — Conferência dos documentos aprovados e emissão de parecer**
-  ![Dossiê do Professor](./docs/screen-prints/screen-professor-dossie.jpg)
+  ![Dossiê do Professor](./docs/screen-prints/screen-professor-dossie.png)
 
 ### 5. Visão da Coordenação de Curso
 
@@ -323,7 +329,7 @@ As capturas de tela abaixo demonstram a navegação e os principais fluxos da ap
   ![Painel da Coordenação](./docs/screen-prints/screen-coordenacao-painel.png)
 
 * **Dossiê em Análise da Coordenação — Histórico de pareceres e decisão acadêmica**
-  ![Dossiê da Coordenação](./docs/screen-prints/screen-coordenacao-dossieAnalise.jpg)
+  ![Dossiê da Coordenação](./docs/screen-prints/screen-coordenacao-dossieAnalise.png)
 
 ### 6. Visão da Direção da Unidade
 
@@ -331,4 +337,4 @@ As capturas de tela abaixo demonstram a navegação e os principais fluxos da ap
   ![Painel da Direção](./docs/screen-prints/screen-direcao-painel.png)
 
 * **Dossiê Aguardando Assinatura — Registro de ciência institucional simulada**
-  ![Dossiê da Direção](./docs/screen-prints/screen-direcao-dossieAssinatura.jpg)
+  ![Dossiê da Direção](./docs/screen-prints/screen-direcao-dossieAssinatura.png)
